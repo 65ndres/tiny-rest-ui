@@ -6,7 +6,8 @@ type TinyRestLiveActivityNativeModule = {
     startTime: string,
     timerType: string,
     isPaused: boolean,
-    elapsedSeconds: number
+    elapsedSeconds: number,
+    label: string
   ): Promise<boolean>;
   end(): Promise<void>;
 };
@@ -22,14 +23,17 @@ export const syncLiveActivity = async (
   startTime: string,
   timerType: string,
   isPaused: boolean,
-  elapsedMs: number
+  elapsedMs: number,
+  /** Shown above the clock, e.g. "napping" or "nursing left". */
+  label: string
 ): Promise<void> => {
   if (!nativeModule) return;
   await nativeModule.sync(
     startTime,
     timerType,
     isPaused,
-    Math.max(0, elapsedMs / 1000)
+    Math.max(0, elapsedMs / 1000),
+    label
   );
 };
 

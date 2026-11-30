@@ -33,6 +33,7 @@ import {
 import {
   clearWidgetTimerAndRefresh,
   getStoredPausedElapsedForRun,
+  setWidgetDayWindow,
 } from '@/app/utils/widgetStorage';
 import BabySwitcherSheet from '@/app/sharedComponents/babies/BabySwitcherSheet';
 import { useAuth } from './AuthContext';
@@ -305,6 +306,18 @@ export const BabyProvider: React.FC<{ children: React.ReactNode }> = ({
     () => babies.find((baby) => baby.id === selectedBabyId) ?? null,
     [babies, selectedBabyId]
   );
+
+  // Lets the Live Activity call a sleep timer "napping" or "sleeping".
+  useEffect(() => {
+    setWidgetDayWindow(
+      selectedBaby
+        ? {
+            startMinutes: selectedBaby.day_start_minutes,
+            endMinutes: selectedBaby.day_end_minutes,
+          }
+        : null
+    );
+  }, [selectedBaby]);
 
   const value = useMemo<BabyContextType>(
     () => ({

@@ -6,6 +6,8 @@ struct TinyRestTimerAttributes: ActivityAttributes {
     var startTime: Date
     var isPaused: Bool
     var pausedElapsed: TimeInterval
+    // Shown above the clock ("napping", "sleeping", "nursing left", ...).
+    var label: String?
   }
 
   var timerType: String
@@ -20,7 +22,8 @@ public final class TinyRestLiveActivityModule: Module {
         startTimeString: String,
         timerType: String,
         isPaused: Bool,
-        elapsedSeconds: Double
+        elapsedSeconds: Double,
+        label: String
       ) async throws -> Bool in
       guard #available(iOS 16.2, *) else {
         return false
@@ -35,7 +38,8 @@ public final class TinyRestLiveActivityModule: Module {
       let state = TinyRestTimerAttributes.ContentState(
         startTime: startTime,
         isPaused: isPaused,
-        pausedElapsed: max(0, elapsedSeconds)
+        pausedElapsed: max(0, elapsedSeconds),
+        label: label
       )
       let content = ActivityContent(state: state, staleDate: nil)
       let activities = Activity<TinyRestTimerAttributes>.activities

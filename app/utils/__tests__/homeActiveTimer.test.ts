@@ -7,6 +7,7 @@ import {
   formatRunningElapsed,
   formatSleepTimerDisplay,
   isFeedingTimerRun,
+  predictionPanelTarget,
 } from '@/app/utils/homeActiveTimer';
 import type { SleepPrediction } from '@/app/utils/sleepPrediction';
 import type { TimerRunApiRecord } from '@/app/utils/timerHistory';
@@ -145,5 +146,16 @@ describe('formatSleepTimerDisplay', () => {
     expect(
       formatSleepTimerDisplay({ ...napping(), active_sleep: null }, start).value
     ).toBe('now');
+  });
+});
+
+describe('predictionPanelTarget', () => {
+  it('opens Add sleep when only the prediction is showing', () => {
+    expect(predictionPanelTarget(null)).toEqual({ route: 'Timer', accessibilityLabel: 'Add sleep' });
+  });
+
+  it('opens the running timer otherwise', () => {
+    expect(predictionPanelTarget('Timer')).toEqual({ route: 'Timer', accessibilityLabel: 'Open sleep timer' });
+    expect(predictionPanelTarget('AddFeeding')).toEqual({ route: 'AddFeeding', accessibilityLabel: 'Open feeding timer' });
   });
 });

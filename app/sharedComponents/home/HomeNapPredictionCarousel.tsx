@@ -162,6 +162,8 @@ const HomeNapPredictionCarousel: React.FC<HomeNapPredictionCarouselProps> = ({
                       lineHeight: SUBTITLE_LINE_HEIGHT,
                       marginTop: layout.space8,
                       color: GLASS_TEXT_MUTED,
+                      // Longer notes (like the newborn one) wrap centered.
+                      textAlign: 'center',
                     },
                   ]}
                 >

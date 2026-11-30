@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
+import { GLASS_ACCENT } from '@/app/constants/screenLayout';
+import FooterLogo from '@/app/sharedComponents/FooterLogo';
 import {
   Animated,
-  Image,
   ImageBackground,
   StyleSheet,
   View,
-  type ImageStyle,
   type ViewStyle,
 } from 'react-native';
 import {
@@ -17,7 +17,10 @@ import {
 import { fetchUserProfile } from '@/app/utils/userProfile';
 import { napScheduleFromProfile } from '@/app/utils/napSchedule';
 import type { NapScheduleOption } from '@/app/utils/napSchedule';
-import { getAppWindow } from '@/constants/appViewport';
+import {
+  ONBOARDING_FOOTER_BOTTOM,
+  ONBOARDING_FOOTER_LOGO_HEIGHT,
+} from '@/app/screens/onboarding/onboardingLayout';
 import {
   BabyProfileSlide,
   BasicSlide,
@@ -33,8 +36,6 @@ import {
 } from './onboarding/onboardingSteps';
 
 const backgroundImage = require('../../assets/images/bg.jpg');
-const footerLogo = require('../../assets/images/footer-logo.png');
-const LOGO_WIDTH = getAppWindow().width * 0.7;
 
 const TOTAL_PAGES = ONBOARDING_STEPS.length;
 const FADE_OUT_MS = 180;
@@ -189,8 +190,8 @@ const OnboardingScreen: React.FC = () => {
       <Animated.View style={[styles.slideContainer, { opacity }]}>
         {slides[currentPage]}
       </Animated.View>
-      <View pointerEvents="none" style={[styles.fixedBottom, { bottom: 10 }]}>
-        <Image source={footerLogo} style={styles.logo} resizeMode="contain" />
+      <View pointerEvents="none" style={[styles.fixedBottom, { bottom: ONBOARDING_FOOTER_BOTTOM }]}>
+        <FooterLogo height={ONBOARDING_FOOTER_LOGO_HEIGHT} />
         <View style={styles.dotsBar}>
           {slides.map((slide, index) => (
             <View
@@ -217,10 +218,6 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
   } as ViewStyle,
-  logo: {
-    height: 100,
-    width: LOGO_WIDTH,
-  } as ImageStyle,
   dotsBar: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -234,7 +231,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 3,
   } as ViewStyle,
   dotSelected: {
-    backgroundColor: '#fff',
+    backgroundColor: GLASS_ACCENT,
   } as ViewStyle,
   dotIdle: {
     backgroundColor: 'rgba(255, 255, 255, 0.5)',

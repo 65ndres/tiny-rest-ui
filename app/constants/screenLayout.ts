@@ -1,8 +1,9 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 import { getAppWindow, padX, vh } from '@/constants/appViewport';
 
-export const SCREEN_TOP_HEIGHT = '10%';
-export const SCREEN_CONTENT_HEIGHT = '80%';
+/** Room for the transparent navigation header above every screen's content. */
+export const SCREEN_TOP_HEIGHT = '6.5%';
+export const SCREEN_CONTENT_HEIGHT = '83.5%'; // top + content + footer = 100%
 export const SCREEN_FOOTER_HEIGHT = '10%';
 /** Matches ScreenComponent screenContainer width ratio. */
 export const SCREEN_CONTENT_WIDTH_RATIO = 1;
@@ -63,17 +64,17 @@ export const layout = {
   buttonMinHeight: vh(52),
   tileMinHeight: vh(80),
   stackGap: vh(16),
-  footerLogo: vh(100),
+  footerLogo: vh(120),
   carouselHeight: vh(100),
   chevronSize: vh(28),
   padX16: padX(16),
   padX24: padX(32),
 };
 
-export const HOME_HORIZONTAL_PADDING =
-  getAppWindow().width >= 414 ? padX(8) : layout.padX24;
+/** Extra side gutter inside the screen inset (about 32pt from each edge in all). */
+export const HOME_HORIZONTAL_PADDING = padX(12);
 
-const HOME_CONTENT_MAX_WIDTH = 360;
+const HOME_CONTENT_MAX_WIDTH = 380;
 const homeAvailableWidth =
   getAppWindow().width - 2 * SCREEN_HORIZONTAL_INSET - 2 * HOME_HORIZONTAL_PADDING;
 /** Distance from each screen edge to the edge of the content cards. */
@@ -91,12 +92,12 @@ export const HEADER_BUTTON_INSET = Math.max(0, CONTENT_SIDE_INSET - 8);
 export const scrollViewClassName = 'flex-1 w-full';
 export const scrollContentClassName = 'flex-grow items-center';
 export const scrollContentStyle: ViewStyle = {
-  paddingHorizontal: padX(32),
+  paddingHorizontal: HOME_HORIZONTAL_PADDING,
   paddingBottom: vh(16),
   paddingTop: vh(24),
   marginTop: vh(24),
 };
-export const contentStackClassName = 'w-full max-w-[336px] items-center';
+export const contentStackClassName = 'w-full max-w-[380px] items-center';
 export const stackGapStyle: ViewStyle = { gap: vh(16) };
 
 export const cardClassName = 'border border-white/90 w-full';
@@ -105,15 +106,26 @@ export const cardStyle: ViewStyle = {
   paddingVertical: vh(24),
   paddingHorizontal: padX(32),
 };
-/** RGBA values matching glassCardClassName (for StyleSheet). */
-export const GLASS_BACKGROUND_COLOR = 'rgba(255, 255, 255, 0.1)';
-export const GLASS_BORDER_COLOR = 'rgba(255, 255, 255, 0.2)';
-export const GLASS_BORDER_COLOR_ACTIVE = 'rgba(255, 255, 255, 0.6)';
-/** Matches cardClassName border (more visible than glass cards). */
-export const CARD_BORDER_COLOR = 'rgba(255, 255, 255, 0.9)';
+/** "Night Glass": every box in the app is frosted deep-navy glass over the background,
+ * using only colors sampled from bg.jpg. Gold is the moon and stars; lavender is the
+ * front clouds. Boxes have no outline; the glass runs to the edge. */
+export const GLASS_FILL = 'rgba(10, 43, 77, 0.78)'; // deepest sky navy at 78%
+/** Rows nested inside a glass box: the lighter sky navy, so they read as a layer above it. */
+export const GLASS_INSET_FILL = 'rgba(24, 57, 89, 0.9)';
+export const GLASS_BLUR = 20;
+export const GLASS_TEXT = '#f4effa'; // front-cloud lavender, lightened
+export const GLASS_TEXT_MUTED = '#d3bfe4'; // front-cloud lavender
+export const GLASS_ACCENT = '#d0b383'; // moon gold: key numbers, selection, icon circles
+export const GLASS_ON_ACCENT = '#0a2b4d'; // deepest sky navy, on gold
+/** For StyleSheet code that can't render GlassBackground (no blur). */
+export const GLASS_BACKGROUND_COLOR = GLASS_FILL;
+export const GLASS_BORDER_COLOR = 'transparent';
+export const GLASS_BORDER_COLOR_ACTIVE = GLASS_ACCENT;
+/** Selected tile outline. */
+export const CARD_BORDER_COLOR = GLASS_ACCENT;
 
-/** Matches SubscriptionScreen planCard (glass panel). */
-export const glassCardClassName = 'border border-white/20 bg-white/10 w-full';
+/** Glass panel. Pair with <GlassBackground />, which draws the frosted fill. */
+export const glassCardClassName = 'w-full';
 export const glassCardStyle: ViewStyle = {
   borderRadius: vh(15),
   paddingVertical: vh(24),
@@ -146,13 +158,13 @@ export const mutedTextStyle: TextStyle = { fontSize: vh(16) };
 /** Home routine timeline (Hatch-inspired). */
 export const homeScrollContentClassName = 'flex-grow items-center';
 export const homeScrollContentStyle: ViewStyle = {
-  paddingHorizontal: padX(32),
+  paddingHorizontal: HOME_HORIZONTAL_PADDING,
   paddingBottom: vh(16),
   paddingTop: vh(16),
   marginTop: vh(8),
 };
 export const homeContentStackClassName =
-  'w-full max-w-[360px] items-stretch self-center';
+  'w-full max-w-[380px] items-stretch self-center';
 export const homePageTitleClassName = 'text-white font-bold';
 export const homePageTitleStyle: TextStyle = { fontSize: vh(30) };
 export const homeHintClassName = 'text-white/75';
@@ -161,11 +173,21 @@ export const homeSectionLabelClassName =
   'text-white/75 uppercase tracking-widest';
 export const homeSectionLabelStyle: TextStyle = { fontSize: vh(12) };
 export const homeRoutineCardClassName =
-  'border border-white/20 bg-white/10 w-full flex-row items-center active:opacity-80';
+  'w-full flex-row items-center active:opacity-80';
 export const homeRoutineCardStyle: ViewStyle = {
   borderRadius: vh(15),
   paddingVertical: vh(16),
   paddingHorizontal: padX(24),
+};
+/** Style for a box whose fill comes from <GlassBackground />. */
+export const glassSurfaceStyle: ViewStyle = {
+  backgroundColor: 'transparent',
+  borderWidth: 0,
+};
+/** Rows nested inside a glass box. */
+export const glassInsetSurfaceStyle: ViewStyle = {
+  backgroundColor: GLASS_INSET_FILL,
+  borderWidth: 0,
 };
 export const soundTileClassName =
   'border border-white/90 bg-white/10 overflow-hidden items-center justify-between';
@@ -204,10 +226,12 @@ export const timerSettingRowStyle: ViewStyle = {
 };
 export const timerOutlineButtonClassName =
   'w-full border border-white/30 items-center justify-center flex-row active:opacity-80';
+/** Navy glass fill, no outline. */
 export const timerPrimaryButtonClassName =
-  'w-full border border-white/50 bg-white/30 items-center justify-center flex-row active:opacity-80';
+  'w-full bg-[#0a2b4d]/80 items-center justify-center flex-row active:opacity-80';
+/** Moon gold with navy content. */
 export const timerSolidButtonClassName =
-  'w-full border border-white bg-white items-center justify-center flex-row active:opacity-80';
+  'w-full bg-[#d0b383] items-center justify-center flex-row active:opacity-80';
 /** Red, for actions that delete data. */
 export const timerDestructiveButtonClassName =
   'w-full border border-error-600 bg-error-600 items-center justify-center flex-row active:opacity-80';
@@ -215,7 +239,7 @@ export const timerButtonStyle: ViewStyle = {
   borderRadius: vh(15),
   paddingVertical: vh(16),
 };
-export const TIMER_SOLID_BUTTON_CONTENT_COLOR = '#63488b';
+export const TIMER_SOLID_BUTTON_CONTENT_COLOR = GLASS_ON_ACCENT;
 export const timerResetLinkClassName = 'text-white/75 text-center';
 export const timerResetLinkStyle: TextStyle = {
   fontSize: vh(14),

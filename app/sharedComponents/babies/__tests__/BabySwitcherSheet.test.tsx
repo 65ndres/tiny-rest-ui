@@ -89,10 +89,10 @@ describe('BabySwitcherSheet', () => {
     expect(title.textAlign).toBe('center');
   });
 
-  it('draws the title and baby names in white', () => {
+  it('draws the title and baby names in navy on the lavender sheet', () => {
     const tree = render();
     for (const label of ['Switch profile', 'Gaby', 'Lorenzo']) {
-      expect(StyleSheet.flatten(textNode(tree, label).props.style).color).toBe('#ffffff');
+      expect(StyleSheet.flatten(textNode(tree, label).props.style).color).toBe('#0a2b4d');
     }
   });
 

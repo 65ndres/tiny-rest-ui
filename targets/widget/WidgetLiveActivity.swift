@@ -17,11 +17,14 @@ struct WidgetLiveActivity: Widget {
         ActivityConfiguration(for: TinyRestTimerAttributes.self) { context in
             ZStack {
                 GeometryReader { geometry in
+                    // Fill without stretching; keep the clouds along the bottom.
                     Image("bg-widget")
                         .resizable()
+                        .scaledToFill()
                         .frame(
-                            width: 440,
-                            height: 140
+                            width: geometry.size.width,
+                            height: geometry.size.height,
+                            alignment: .bottom
                         )
                         .clipped()
                 }
@@ -41,8 +44,9 @@ struct WidgetLiveActivity: Widget {
             // iOS caps Lock Screen Live Activities at roughly 160 points.
             .frame(maxWidth: .infinity, minHeight: 140)
             .clipped()
+            // Navy of the paper sky, for any edge the image doesn't cover.
             .activityBackgroundTint(
-                Color(red: 0.388, green: 0.282, blue: 0.545)
+                Color(red: 0.075, green: 0.204, blue: 0.341)
             )
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "tinyrest://"))

@@ -13,6 +13,12 @@ import {
   summarizeSleep,
   REPORT_RANGES,
   getReportRangeDays,
+  canSelectReportDay,
+  findSelectedReportDay,
+  formatReportDayLabel,
+  prepareAllEntries,
+  REPORT_ALL_DAYS,
+  sleepEntryTitle,
 } from '@/app/utils/reportTrends';
 import { buildWeekTimelineDays } from '@/app/utils/weekTimeline';
 import type { TimerSession } from '@/app/utils/timerHistory';
@@ -184,5 +190,93 @@ describe('REPORT_RANGES', () => {
       ['1Y', 365],
     ]);
     expect(getReportRangeDays('30d')).toBe(30);
+  });
+});
+
+describe('picking a single day', () => {
+  const stats = buildReportDayStats(
+    [
+      run('1', 'sleeping', local(10, 23, 13), local(10, 23, 14, 30)),
+      run('2', 'sleeping', local(10, 23, 16), local(10, 23, 16, 45)),
+      run('3', 'sleeping', local(10, 23, 21), local(10, 24, 6)),
+      run('4', 'sleeping', local(10, 22, 13), local(10, 22, 13, 30)),
+    ],
+    days,
+    DAY_START,
+    DAY_END
+  );
+  const day23 = stats.find((entry) => entry.start.getDate() === 23)!;
+
+  it('is allowed on ranges with one column per day only', () => {
+    expect(['7d', '14d', '30d'].map((id) => canSelectReportDay(id as never))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(canSelectReportDay('90d')).toBe(false);
+    expect(canSelectReportDay('1y')).toBe(false);
+  });
+
+  it('finds the picked day among the shown days', () => {
+    expect(findSelectedReportDay(stats, '7d', day23.key)).toBe(day23);
+  });
+
+  it('falls back to averages when nothing is picked, the day is gone or the range has no day columns', () => {
+    expect(findSelectedReportDay(stats, '7d', null)).toBeNull();
+    expect(findSelectedReportDay(stats, '7d', 'not-a-day')).toBeNull();
+    expect(findSelectedReportDay(stats, '90d', day23.key)).toBeNull();
+  });
+
+  it("gives that day's own nap and night totals, not the range average", () => {
+    const daySummary = summarizeSleep([day23]);
+    expect(daySummary.napAvgMs).toBe(135 * 60_000); // 1h 30m + 45m
+    expect(daySummary.nightAvgMs).toBe(9 * 3_600_000);
+    expect(daySummary.trackedDays).toBe(1);
+
+    const rangeSummary = summarizeSleep(stats);
+    expect(rangeSummary.napAvgMs).not.toBe(daySummary.napAvgMs);
+  });
+
+  it('shows zero, not an error, for a day with nothing logged', () => {
+    const empty = stats.find((entry) => entry.start.getDate() === 20)!;
+    expect(summarizeSleep([empty])).toEqual(
+      expect.objectContaining({ napAvgMs: 0, nightAvgMs: 0, trackedDays: 0 })
+    );
+  });
+
+  it('labels the picked day with its weekday and date', () => {
+    const label = formatReportDayLabel(day23.start);
+    expect(label).toMatch(/Friday/);
+    expect(label).toMatch(/Oct 23/);
+  });
+});
+
+describe('All tab entries', () => {
+  it('covers the last 30 days', () => {
+    expect(REPORT_ALL_DAYS).toBe(30);
+  });
+
+  it('keeps sleep, nursing, bottles and diapers, newest first', () => {
+    const entries = prepareAllEntries([
+      run('1', 'sleeping', local(10, 22, 13), local(10, 22, 14)),
+      run('2', 'diaper', local(10, 23, 9), local(10, 23, 9), { kind: 'pee' }),
+      run('3', 'bottle', local(10, 22, 18), local(10, 22, 18), { amount: 4, unit: 'oz' }),
+      run('4', 'nursing_right', local(10, 23, 7), local(10, 23, 7, 20)),
+    ]);
+    expect(entries.map((entry) => entry.id)).toEqual(['2', '4', '3', '1']);
+  });
+
+  it('leaves out entries of any other kind', () => {
+    const odd = { ...run('9', 'sleeping', local(10, 23, 1), local(10, 23, 2)), run_type: 'other' as never };
+    expect(prepareAllEntries([odd])).toEqual([]);
+  });
+
+  it('names a sleep "Night sleep" or "Nap" by the day window', () => {
+    expect(sleepEntryTitle(run('1', 'sleeping', local(10, 22, 21), local(10, 23, 6)), DAY_START, DAY_END)).toBe(
+      'Night sleep'
+    );
+    expect(sleepEntryTitle(run('2', 'sleeping', local(10, 22, 13), local(10, 22, 14)), DAY_START, DAY_END)).toBe(
+      'Nap'
+    );
   });
 });

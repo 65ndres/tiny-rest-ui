@@ -6,7 +6,8 @@ import {
   View,
 } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { layout, timerSettingRowStyle } from '@/app/constants/screenLayout';
+import {
+  GLASS_ACCENT, layout, timerSettingRowStyle } from '@/app/constants/screenLayout';
 import { FEEDING_TYPE_OPTIONS } from '@/app/constants/feedingTheme';
 import TimerOutlineButton from '@/app/sharedComponents/timer/TimerOutlineButton';
 import TimerSettingRow from '@/app/sharedComponents/timer/TimerSettingRow';
@@ -134,7 +135,7 @@ const BottleFeedingForm: React.FC<BottleFeedingFormProps> = ({
         <View className="flex-1 flex-row items-center" style={{ gap: layout.space8 }}>
           <Pressable
             onPress={() => adjustAmount(-1)}
-            className="rounded-full bg-white/10 items-center justify-center"
+            className="rounded-full bg-[#183959] items-center justify-center"
             style={{ width: layout.space36, height: layout.space36 }}
             accessibilityLabel="Decrease amount"
           >
@@ -147,13 +148,16 @@ const BottleFeedingForm: React.FC<BottleFeedingFormProps> = ({
             style={{ height: layout.space6 }}
           >
             <View
-              style={[styles.fill, { width: `${(amount / MAX_AMOUNT) * 100}%` }]}
-              className="h-full bg-white rounded-full"
+              style={[
+                styles.fill,
+                { width: `${(amount / MAX_AMOUNT) * 100}%`, backgroundColor: GLASS_ACCENT },
+              ]}
+              className="h-full rounded-full"
             />
           </View>
           <Pressable
             onPress={() => adjustAmount(1)}
-            className="rounded-full bg-white/10 items-center justify-center"
+            className="rounded-full bg-[#183959] items-center justify-center"
             style={{ width: layout.space36, height: layout.space36 }}
             accessibilityLabel="Increase amount"
           >

@@ -41,13 +41,18 @@ import EditTimelineEntryScreen, {
   type EditTimelineEntryParams,
 } from './screens/EditTimelineEntryScreen';
 import AddFeedingScreen from './screens/AddFeedingScreen';
+import AddDiaperScreen from './screens/AddDiaperScreen';
 import SoundsScreen from './screens/SoundsScreen';
 import BackButton from './SampleModule/BackButton';
 import { APP_DISPLAY_NAME } from '@/constants/appBranding';
 import {
+  GLASS_ON_ACCENT,
   HEADER_BUTTON_INSET,
   lineHeightFor,
 } from '@/app/constants/screenLayout';
+
+/** Timeline screen background: the deepest sky navy from bg.jpg. */
+const TIMELINE_BACKGROUND = GLASS_ON_ACCENT;
 import { getAppWindow, vh } from '@/constants/appViewport';
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
 import '@/global.css';
@@ -59,6 +64,7 @@ const TimerScreenForBaby = withSelectedBabyKey(TimerScreen);
 const NapTimelineScreenForBaby = withSelectedBabyKey(NapTimelineScreen);
 const ReportsScreenForBaby = withSelectedBabyKey(ReportsScreen);
 const AddFeedingScreenForBaby = withSelectedBabyKey(AddFeedingScreen);
+const AddDiaperScreenForBaby = withSelectedBabyKey(AddDiaperScreen);
 const SettingsScreenForBaby = withSelectedBabyKey(SettingsScreen);
 
 // Set the animation options. This is optional.
@@ -92,6 +98,7 @@ type RootDrawerParamList = {
   Reports: undefined;
   EditTimelineEntry: EditTimelineEntryParams;
   AddFeeding: undefined;
+  AddDiaper: undefined;
   AddBaby: undefined;
   Sounds: undefined;
 };
@@ -333,6 +340,9 @@ const AuthenticatedNavigator: React.FC = () => {
         component={NapTimelineScreenForBaby}
         options={{
           drawerLabel: 'TIMELINE',
+          // Solid deep-sky navy over the paper background, edge to edge
+          // (the header is transparent, so this runs under it too).
+          // sceneStyle: { backgroundColor: TIMELINE_BACKGROUND },
           headerLeft: () => <BackButton text="" />,
           headerTitle: () => (
             <Text style={{ color: 'white', fontSize: height * 0.025, fontWeight: '400' }}>
@@ -395,6 +405,19 @@ const AuthenticatedNavigator: React.FC = () => {
           headerTitle: () => (
             <Text style={{ color: 'white', fontSize: height * 0.025, fontWeight: '400' }}>
               ADD FEEDING
+            </Text>
+          ),
+        }}
+      />
+      <Drawer.Screen
+        name="AddDiaper"
+        component={AddDiaperScreenForBaby}
+        options={{
+          drawerLabel: 'ADD DIAPER',
+          headerLeft: () => <BackButton text="" />,
+          headerTitle: () => (
+            <Text style={{ color: 'white', fontSize: height * 0.025, fontWeight: '400' }}>
+              ADD DIAPER
             </Text>
           ),
         }}

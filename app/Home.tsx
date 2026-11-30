@@ -10,6 +10,7 @@ import {
   glassCardStyle,
   HOME_HORIZONTAL_PADDING,
   homeContentStackClassName,
+  glassSurfaceStyle,
   layout,
 } from '@/app/constants/screenLayout';
 import {
@@ -40,6 +41,7 @@ import { useRevenueCat } from './context/RevenueCatContext';
 import HomeNapPredictionCarousel, {
   type HomeNapPredictionSlide,
 } from './sharedComponents/home/HomeNapPredictionCarousel';
+import GlassBackground from './sharedComponents/GlassBackground';
 import HomeRoutineCard from './sharedComponents/home/HomeRoutineCard';
 import ScreenComponent from './sharedComponents/ScreenComponent';
 
@@ -48,6 +50,7 @@ type RootDrawerParamList = {
   Timer: undefined;
   NapTimeline: undefined;
   AddFeeding: undefined;
+  AddDiaper: undefined;
   Sounds: undefined;
 };
 
@@ -246,9 +249,11 @@ const Home: React.FC = () => {
             className={`${glassCardCenteredClassName} justify-center`}
             style={[
               glassCardStyle,
+              glassSurfaceStyle,
               { height: PREDICTION_PANEL_HEIGHT, minHeight: 0 },
             ]}
           >
+            <GlassBackground borderRadius={glassCardStyle.borderRadius as number} />
             <Pressable
               className="w-full"
               disabled={isLoading || runningTimerRoute == null}
@@ -271,7 +276,7 @@ const Home: React.FC = () => {
               }}
             >
               {isLoading ? (
-                <ActivityIndicator color="white" size="large" />
+                <ActivityIndicator color="#ffffff" size="large" />
               ) : slides.length > 0 ? (
                 <HomeNapPredictionCarousel
                   slides={slides}
@@ -319,11 +324,12 @@ const Home: React.FC = () => {
               style={{ flex: 1, minHeight: 0 }}
             />
             <HomeRoutineCard
-              title="Soothing sounds"
-              subtitle="Noise & lullabies"
-              iconName="musical-notes-sharp"
-              onPress={() => navigateOrPaywall('Sounds')}
-              accessibilityLabel="Soothing sounds"
+              title="Add diaper"
+              subtitle="Pee or poo"
+              iconName="water-sharp"
+              communityIconName="emoticon-poop"
+              onPress={() => navigateOrPaywall('AddDiaper')}
+              accessibilityLabel="Add diaper"
               dimmed={!isProUser}
               style={{ flex: 1, minHeight: 0 }}
             />

@@ -5,28 +5,29 @@ import axios from 'axios';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { VStack } from '@/components/ui/vstack';
 import {
   layout,
-  stackGapStyle,
   timerContentStackClassName,
-  timerScrollContentClassName,
   timerScrollContentStyle,
   timerSectionLabelClassName,
   timerSectionLabelStyle,
   timerSessionResetLinkClassName,
   timerSessionResetLinkStyle,
 } from '@/app/constants/screenLayout';
+import type { EditTimelineEntryParams } from '@/app/screens/EditTimelineEntryScreen';
 import BottleFeedingForm from '@/app/sharedComponents/feeding/BottleFeedingForm';
 import FeedingSegmentTabs, {
   type FeedingTab,
 } from '@/app/sharedComponents/feeding/FeedingSegmentTabs';
 import FeedingHistoryPanel from '@/app/sharedComponents/feeding/FeedingHistoryPanel';
-import ScreenScrollLayout from '@/app/sharedComponents/ScreenScrollLayout';
+import { buildHistorySlides } from '@/app/sharedComponents/historySlides';
+import SlidePager from '@/app/sharedComponents/SlidePager';
+import ScreenComponent from '@/app/sharedComponents/ScreenComponent';
 import TimerDateTimePickerDrawer from '@/app/sharedComponents/TimerDateTimePickerDrawer';
 import TimerElapsedDisplay from '@/app/sharedComponents/TimerElapsedDisplay';
 import TimerOutlineButton from '@/app/sharedComponents/timer/TimerOutlineButton';
 import TimerSectionCard from '@/app/sharedComponents/timer/TimerSectionCard';
+import TimerRadioRow from '@/app/sharedComponents/timer/TimerRadioRow';
 import TimerSettingRow from '@/app/sharedComponents/timer/TimerSettingRow';
 import {
   confirmReplaceActiveTimer,
@@ -38,6 +39,8 @@ import {
   filterFeedingSessions,
   formatClockTime,
   getTimerApiErrorMessage,
+  runningStartEditError,
+  updateRunningTimerStart,
   getLastNursingSide,
   isValidTimerStartTime,
   normalizePickedTimerDate,
@@ -114,6 +117,9 @@ const AddFeedingScreen: React.FC = () => {
   });
   const [isSavingBottle, setIsSavingBottle] = useState(false);
   const [history, setHistory] = useState<TimerSession[]>([]);
+  // Every saved entry (naps too): a baby can't feed while asleep, so moving a
+  // running feed's start is checked against all of them.
+  const [savedRuns, setSavedRuns] = useState<TimerSession[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const startTimeRef = useRef<Date | null>(null);
@@ -235,6 +241,7 @@ const AddFeedingScreen: React.FC = () => {
       if (seq !== loadSeqRef.current) return;
 
       setHistory(filterFeedingSessions(allRuns));
+      setSavedRuns(allRuns);
       applyNursingContextFromRuns(allRuns, activeRun);
       void refreshWidgetState(token);
     } catch {
@@ -251,13 +258,53 @@ const AddFeedingScreen: React.FC = () => {
   );
 
   const openPicker = (target: PickerTarget) => {
-    if (isRunning) return;
+    // A running timer's start can be moved; its end is set by Stop.
+    if (target === 'end' && isRunning) return;
     setPickerNow(new Date());
     setActivePicker(target);
   };
 
   const closePicker = () => {
     setActivePicker(null);
+  };
+
+  /**
+   * Started at changed while the timer runs: check it, show it right away,
+   * then move the start on the server (put it back if that fails).
+   */
+  const changeRunningStart = async (nextStart: Date) => {
+    const problem = runningStartEditError(nextStart, savedRuns);
+    if (problem) {
+      Alert.alert('Error', problem);
+      return;
+    }
+
+    const previousStart = startTimeRef.current;
+    const showStart = (start: Date | null) => {
+      setStartTime(start);
+      startTimeRef.current = start;
+      updateElapsed();
+    };
+    showStart(nextStart);
+
+    const runId = activeTimerRunIdRef.current;
+    if (runId == null) {
+      syncLocalTimerToWidget({ startTime: nextStart, isRunning: true, runType: runTypeForSide(activeSide ?? selectedSide) });
+      return;
+    }
+
+    try {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) throw new Error('Not signed in');
+      const updatedRun = await updateRunningTimerStart(token, runId, nextStart.toISOString());
+      syncWidgetActiveTimer(updatedRun);
+    } catch (error) {
+      showStart(previousStart);
+      Alert.alert(
+        'Error',
+        getTimerApiErrorMessage(error, 'Could not change the start time. Please try again.')
+      );
+    }
   };
 
   const handlePickerDateChange = (selectedDate: Date) => {
@@ -270,6 +317,10 @@ const AddFeedingScreen: React.FC = () => {
 
     if (activePicker === 'start') {
       nextStart = normalizePickedTimerDate(selectedDate, today);
+      if (isRunning) {
+        void changeRunningStart(nextStart);
+        return;
+      }
       setStartTime(nextStart);
       startTimeRef.current = nextStart;
     } else if (activePicker === 'end') {
@@ -416,20 +467,9 @@ const AddFeedingScreen: React.FC = () => {
     }
   };
 
-  const pickSide = () => {
+  const pickSide = (side: NursingSide) => {
     if (isRunning || hasStoppedSession || isSubmitting || isStarting) return;
-
-    Alert.alert('Side', undefined, [
-      {
-        text: 'Left',
-        onPress: () => setSelectedSide('left'),
-      },
-      {
-        text: 'Right',
-        onPress: () => setSelectedSide('right'),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setSelectedSide(side);
   };
 
   const resetNursing = () => {
@@ -603,7 +643,6 @@ const AddFeedingScreen: React.FC = () => {
     isRunning || !!startTime || !!endTime || elapsedMs > 0;
 
   const displayedSide = activeSide ?? selectedSide;
-  const sideLabel = displayedSide === 'left' ? 'Left' : 'Right';
   const canPickSide =
     !isRunning && !hasStoppedSession && !isSubmitting && !isStarting;
 
@@ -619,122 +658,150 @@ const AddFeedingScreen: React.FC = () => {
 
   return (
     <>
-      <ScreenScrollLayout
-        contentContainerClassName={timerScrollContentClassName}
-        contentContainerStyle={timerScrollContentStyle}
-        stackClassName={timerContentStackClassName}
-      >
-        <VStack className={timerContentStackClassName} style={stackGapStyle}>
-          <TimerSectionCard>
-            <FeedingSegmentTabs activeTab={activeTab} onChange={setActiveTab} />
+      {/* Fixed screen (no scrolling): the timer box and its dots always fit. */}
+      <ScreenComponent contentFlex>
+        <View
+          className={`${timerContentStackClassName} flex-1 min-h-0`}
+          style={timerScrollContentStyle}
+        >
+          {/* Timer first; swipe left for its history. */}
+          <SlidePager
+            fill
+            pages={[
+              {
+                key: 'timer',
+                label: 'Timer',
+                content: (
+                <TimerSectionCard>
+                  <FeedingSegmentTabs activeTab={activeTab} onChange={setActiveTab} />
 
-            {activeTab === 'nursing' ? (
-              <>
-              <View style={{ paddingBottom: layout.space16, paddingTop: layout.space8 }}>
-                <TimerElapsedDisplay elapsedMs={elapsedMs} />
-                </View>
+                  {activeTab === 'nursing' ? (
+                    <>
+                    <View style={{ paddingBottom: layout.space16 }}>
+                      <TimerElapsedDisplay
+                        elapsedMs={elapsedMs}
+                        digitTopPadding={layout.space16}
+                      />
+                      </View>
 
-                <Text
-                  className={timerSectionLabelClassName}
-                  style={[timerSectionLabelStyle, { marginTop: layout.space8 }]}
-                >
-                  Time
-                </Text>
-                <TimerSettingRow
-                  label="Started at:"
-                  value={formatClockTime(startTime)}
-                  placeholder="Select time"
-                  onPress={() => openPicker('start')}
-                  disabled={isRunning}
-                  accessibilityLabel="Select start time"
-                  isFirst
-                  size="lg"
-                />
-                <TimerSettingRow
-                  label="Ended at:"
-                  value={formatClockTime(endTime)}
-                  placeholder="Select time"
-                  onPress={() => openPicker('end')}
-                  disabled={isRunning}
-                  accessibilityLabel="Select end time"
-                  size="lg"
-                />
+                      <Text
+                        className={timerSectionLabelClassName}
+                        style={[timerSectionLabelStyle, { marginTop: layout.space8 }]}
+                      >
+                        Time
+                      </Text>
+                      <TimerSettingRow
+                        label="Started at:"
+                        value={formatClockTime(startTime)}
+                        placeholder="Select time"
+                        onPress={() => openPicker('start')}
+                        accessibilityLabel="Select start time"
+                        isFirst
+                        size="lg"
+                      />
+                      <TimerSettingRow
+                        label="Ended at:"
+                        value={formatClockTime(endTime)}
+                        placeholder="Select time"
+                        onPress={() => openPicker('end')}
+                        disabled={isRunning}
+                        accessibilityLabel="Select end time"
+                        size="lg"
+                      />
 
-                <TimerSettingRow
-                  label="Side:"
-                  value={
-                    lastSide === displayedSide && canPickSide
-                      ? `${sideLabel} (last)`
-                      : sideLabel
+                      <TimerRadioRow
+                        label="Side:"
+                        accessibilityLabel="Nursing side"
+                        value={displayedSide}
+                        onChange={pickSide}
+                        disabled={!canPickSide}
+                        options={(['left', 'right'] as const).map((side) => ({
+                          value: side,
+                          label: side === 'left' ? 'Left' : 'Right',
+                          // The side used last time, while a new session can still pick.
+                          note: lastSide === side && canPickSide ? 'last' : undefined,
+                        }))}
+                      />
+
+                      <TimerOutlineButton
+                        label={isRunning ? 'Stop' : playButtonLabel}
+                        iconName={isRunning ? 'stop-circle-sharp' : 'play-sharp'}
+                        onPress={handlePlayStopPress}
+                        disabled={isSubmitting}
+                        isLoading={isStarting}
+                        variant="solid"
+                        size="xl"
+                        style={{ marginTop: layout.space16 }}
+                        accessibilityLabel={isRunning ? 'Stop' : playButtonLabel}
+                      />
+
+                      <TimerOutlineButton
+                        label="Save"
+                        iconName="save-sharp"
+                        onPress={() => void handleNursingSubmit()}
+                        disabled={!isNursingSubmitEnabled || isSubmitting}
+                        isLoading={isSubmitting}
+                        size="xl"
+                        variant="solid"
+                        style={{ marginTop: layout.space12 }}
+                      />
+
+                      <Pressable
+                        onPress={handleResetNursing}
+                        disabled={isSubmitting || isStarting || !canResetNursing}
+                        accessibilityRole="button"
+                        accessibilityLabel="Reset nursing timer"
+                      >
+                        <Text
+                          className={`${timerSessionResetLinkClassName}${isSubmitting || isStarting || !canResetNursing ? ' opacity-40' : ''}`}
+                          style={timerSessionResetLinkStyle}
+                        >
+                          Reset
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : (
+                    <BottleFeedingForm
+                      startTimeLabel={formatStartTimeLabel(bottleStartTime)}
+                      onPressStartTime={() => {
+                        setBottlePickerNow(new Date());
+                        setBottlePickerOpen(true);
+                      }}
+                      metadata={bottleMetadata}
+                      onMetadataChange={setBottleMetadata}
+                      onSave={() => void handleBottleSave()}
+                      isSaving={isSavingBottle}
+                    />
+                  )}
+                </TimerSectionCard>
+                ),
+              },
+              // One History slide per 5 entries (last week, up to 30).
+              ...buildHistorySlides(history, (pageSessions) => (
+                <FeedingHistoryPanel
+                  // Same height as the timer card.
+                  style={{ flexGrow: 1 }}
+                  sessions={pageSessions}
+                  onEditSession={(session) =>
+                    (navigation as unknown as {
+                      navigate: (route: 'EditTimelineEntry', params: EditTimelineEntryParams) => void;
+                    }).navigate('EditTimelineEntry', {
+                      session,
+                      openedAt: Date.now(),
+                      returnTo: 'AddFeeding',
+                    })
                   }
-                  placeholder="Select side"
-                  onPress={pickSide}
-                  disabled={!canPickSide}
-                  accessibilityLabel="Select nursing side"
-                  size="lg"
+                  isLoading={historyLoading}
+                  onSessionDeleted={(id) => {
+                    setHistory((prev) => prev.filter((session) => session.id !== id));
+                    setSavedRuns((prev) => prev.filter((session) => session.id !== id));
+                  }}
                 />
-
-                <TimerOutlineButton
-                  label={isRunning ? 'Stop' : playButtonLabel}
-                  iconName={isRunning ? 'stop-circle-sharp' : 'play-sharp'}
-                  onPress={handlePlayStopPress}
-                  disabled={isSubmitting}
-                  isLoading={isStarting}
-                  variant="solid"
-                  size="xl"
-                  style={{ marginTop: layout.space16 }}
-                  accessibilityLabel={isRunning ? 'Stop' : playButtonLabel}
-                />
-
-                <TimerOutlineButton
-                  label="Save"
-                  iconName="save-sharp"
-                  onPress={() => void handleNursingSubmit()}
-                  disabled={!isNursingSubmitEnabled || isSubmitting}
-                  isLoading={isSubmitting}
-                  size="xl"
-                  variant="solid"
-                  style={{ marginTop: layout.space12 }}
-                />
-
-                <Pressable
-                  onPress={handleResetNursing}
-                  disabled={isSubmitting || isStarting || !canResetNursing}
-                  accessibilityRole="button"
-                  accessibilityLabel="Reset nursing timer"
-                >
-                  <Text
-                    className={`${timerSessionResetLinkClassName}${isSubmitting || isStarting || !canResetNursing ? ' opacity-40' : ''}`}
-                    style={timerSessionResetLinkStyle}
-                  >
-                    Reset
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <BottleFeedingForm
-                startTimeLabel={formatStartTimeLabel(bottleStartTime)}
-                onPressStartTime={() => {
-                  setBottlePickerNow(new Date());
-                  setBottlePickerOpen(true);
-                }}
-                metadata={bottleMetadata}
-                onMetadataChange={setBottleMetadata}
-                onSave={() => void handleBottleSave()}
-                isSaving={isSavingBottle}
-              />
-            )}
-          </TimerSectionCard>
-
-          <FeedingHistoryPanel
-            sessions={history}
-            isLoading={historyLoading}
-            onSessionDeleted={(id) =>
-              setHistory((prev) => prev.filter((session) => session.id !== id))
-            }
+              )),
+            ]}
           />
-        </VStack>
-      </ScreenScrollLayout>
+        </View>
+      </ScreenComponent>
 
       <TimerDateTimePickerDrawer
         isOpen={activePicker !== null}

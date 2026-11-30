@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import axios from 'axios';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
@@ -7,7 +7,6 @@ import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
 import {
   layout,
-  stackGapStyle,
   timerContentStackClassName,
   timerScrollContentClassName,
   timerScrollContentStyle,
@@ -25,6 +24,8 @@ import {
   formatClockTime,
   beginTimerSession,
   getTimerApiErrorMessage,
+  runningStartEditError,
+  updateRunningTimerStart,
   isTimerSaveEnabled,
   isUsableTimerPickerDate,
   isValidTimerStartTime,
@@ -44,10 +45,13 @@ import {
   syncLocalTimerToWidget,
   syncWidgetActiveTimer,
 } from '@/app/utils/widgetStorage';
+import type { EditTimelineEntryParams } from '@/app/screens/EditTimelineEntryScreen';
 import ScreenScrollLayout from '@/app/sharedComponents/ScreenScrollLayout';
 import TimerDateTimePickerDrawer from '@/app/sharedComponents/TimerDateTimePickerDrawer';
 import TimerElapsedDisplay from '@/app/sharedComponents/TimerElapsedDisplay';
 import TimerHistoryPanel from '@/app/sharedComponents/TimerHistoryPanel';
+import { buildHistorySlides } from '@/app/sharedComponents/historySlides';
+import SlidePager from '@/app/sharedComponents/SlidePager';
 import TimerOutlineButton from '@/app/sharedComponents/timer/TimerOutlineButton';
 import TimerSectionCard from '@/app/sharedComponents/timer/TimerSectionCard';
 import TimerSettingRow from '@/app/sharedComponents/timer/TimerSettingRow';
@@ -55,6 +59,7 @@ import TimerSettingRow from '@/app/sharedComponents/timer/TimerSettingRow';
 type PickerTarget = 'start' | 'end';
 
 const TimerScreen: React.FC = () => {
+  const navigation = useNavigation<{ navigate: (route: 'EditTimelineEntry', params: EditTimelineEntryParams) => void }>();
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [endTime, setEndTime] = useState<Date | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -197,7 +202,7 @@ const TimerScreen: React.FC = () => {
   );
 
   const openPicker = (target: PickerTarget) => {
-    if (target === 'start' && isRunning) return;
+    // A running timer's start can be moved; its end is set by Stop.
     if (target === 'end' && isRunning) return;
     setPickerNow(new Date());
     setPickerOpenGeneration((generation) => generation + 1);
@@ -206,6 +211,45 @@ const TimerScreen: React.FC = () => {
 
   const closePicker = () => {
     setActivePicker(null);
+  };
+
+  /**
+   * Started at changed while the timer runs: check it, show it right away,
+   * then move the start on the server (put it back if that fails).
+   */
+  const changeRunningStart = async (nextStart: Date) => {
+    const problem = runningStartEditError(nextStart, history);
+    if (problem) {
+      Alert.alert('Error', problem);
+      return;
+    }
+
+    const previousStart = startTimeRef.current;
+    const showStart = (start: Date | null) => {
+      setStartTime(start);
+      startTimeRef.current = start;
+      updateElapsed();
+    };
+    showStart(nextStart);
+
+    const runId = activeTimerRunIdRef.current;
+    if (runId == null) {
+      syncLocalTimerToWidget({ startTime: nextStart, isRunning: true, runType: 'sleeping' });
+      return;
+    }
+
+    try {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) throw new Error('Not signed in');
+      const updatedRun = await updateRunningTimerStart(token, runId, nextStart.toISOString());
+      syncWidgetActiveTimer(updatedRun);
+    } catch (error) {
+      showStart(previousStart);
+      Alert.alert(
+        'Error',
+        getTimerApiErrorMessage(error, 'Could not change the start time. Please try again.')
+      );
+    }
   };
 
   const handlePickerDateChange = (selectedDate: Date) => {
@@ -218,6 +262,10 @@ const TimerScreen: React.FC = () => {
     if (activePicker === 'start') {
       nextStart = normalizePickedTimerDate(selectedDate, today);
       if (!isUsableTimerPickerDate(nextStart)) {
+        return;
+      }
+      if (isRunning) {
+        void changeRunningStart(nextStart);
         return;
       }
       setStartTime(nextStart);
@@ -492,80 +540,101 @@ const TimerScreen: React.FC = () => {
       contentContainerStyle={timerScrollContentStyle}
       stackClassName={timerContentStackClassName}
     >
-      <VStack className={timerContentStackClassName} style={stackGapStyle}>
-        <TimerSectionCard>
-          <View style={{ paddingBottom: layout.space16, paddingTop: layout.space8 }}>
-          <TimerElapsedDisplay elapsedMs={elapsedMs} />
-          </View>
+      <VStack className={timerContentStackClassName}>
+        {/* Timer first; swipe left for its history. */}
+        <SlidePager
+          pages={[
+            {
+              key: 'timer',
+              label: 'Timer',
+              content: (
+              <TimerSectionCard>
+                <View style={{ paddingBottom: layout.space16, paddingTop: layout.space8 }}>
+                <TimerElapsedDisplay elapsedMs={elapsedMs} />
+                </View>
 
-          <Text
-            className={timerSectionLabelClassName}
-            style={[timerSectionLabelStyle, { marginTop: layout.space8 }]}
-          >
-            Time
-          </Text>
-          <TimerSettingRow
-            label="Started at:"
-            value={formatClockTime(startTime)}
-            placeholder="Select time"
-            onPress={() => openPicker('start')}
-            disabled={isRunning}
-            accessibilityLabel="Select start time"
-            isFirst
-            size="lg"
-          />
-          <TimerSettingRow
-            label="Ended at:"
-            value={formatClockTime(endTime)}
-            placeholder="Select time"
-            onPress={() => openPicker('end')}
-            disabled={isRunning}
-            accessibilityLabel="Select end time"
-            size="lg"
-          />
+                <Text
+                  className={timerSectionLabelClassName}
+                  style={[timerSectionLabelStyle, { marginTop: layout.space8 }]}
+                >
+                  Time
+                </Text>
+                <TimerSettingRow
+                  label="Started at:"
+                  value={formatClockTime(startTime)}
+                  placeholder="Select time"
+                  onPress={() => openPicker('start')}
+                  accessibilityLabel="Select start time"
+                  isFirst
+                  size="lg"
+                />
+                <TimerSettingRow
+                  label="Ended at:"
+                  value={formatClockTime(endTime)}
+                  placeholder="Select time"
+                  onPress={() => openPicker('end')}
+                  disabled={isRunning}
+                  accessibilityLabel="Select end time"
+                  size="lg"
+                />
 
-          <TimerOutlineButton
-            label={isRunning ? 'Stop' : playButtonLabel}
-            iconName={isRunning ? 'stop-circle-sharp' : 'play-sharp'}
-            onPress={handlePlayStopPress}
-            disabled={isSubmitting}
-            isLoading={isStarting}
-            variant="solid"
-            size="xl"
-            style={{ marginTop: layout.space16 }}
-            accessibilityLabel={isRunning ? 'Stop' : playButtonLabel}
-          />
-          <TimerOutlineButton
-            label="Save"
-            iconName="save-sharp"
-            onPress={() => void handleSubmit()}
-            disabled={!isSubmitEnabled || isStarting}
-            isLoading={isSubmitting}
-            style={{ marginTop: layout.space12 }}
-            size="xl"
-            variant="solid"
-          />
-          <Pressable
-            onPress={handleReset}
-            disabled={isSubmitting || isStarting || !canReset}
-            accessibilityRole="button"
-            accessibilityLabel="Reset timer"
-          >
-            <Text
-              className={`${timerSessionResetLinkClassName}${isSubmitting || isStarting || !canReset ? ' opacity-40' : ''}`}
-              style={timerSessionResetLinkStyle}
-            >
-              Reset
-            </Text>
-          </Pressable>
-        </TimerSectionCard>
-
-        <TimerHistoryPanel
-          sessions={history}
-          isLoading={historyLoading}
-          onSessionDeleted={(id) =>
-            setHistory((prev) => prev.filter((session) => session.id !== id))
-          }
+                <TimerOutlineButton
+                  label={isRunning ? 'Stop' : playButtonLabel}
+                  iconName={isRunning ? 'stop-circle-sharp' : 'play-sharp'}
+                  onPress={handlePlayStopPress}
+                  disabled={isSubmitting}
+                  isLoading={isStarting}
+                  variant="solid"
+                  size="xl"
+                  style={{ marginTop: layout.space16 }}
+                  accessibilityLabel={isRunning ? 'Stop' : playButtonLabel}
+                />
+                <TimerOutlineButton
+                  label="Save"
+                  iconName="save-sharp"
+                  onPress={() => void handleSubmit()}
+                  disabled={!isSubmitEnabled || isStarting}
+                  isLoading={isSubmitting}
+                  style={{ marginTop: layout.space12 }}
+                  size="xl"
+                  variant="solid"
+                />
+                <Pressable
+                  onPress={handleReset}
+                  disabled={isSubmitting || isStarting || !canReset}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reset timer"
+                >
+                  <Text
+                    className={`${timerSessionResetLinkClassName}${isSubmitting || isStarting || !canReset ? ' opacity-40' : ''}`}
+                    style={timerSessionResetLinkStyle}
+                  >
+                    Reset
+                  </Text>
+                </Pressable>
+              </TimerSectionCard>
+              ),
+            },
+            // One History slide per 5 entries (last week, up to 30).
+            ...buildHistorySlides(history, (pageSessions) => (
+              <TimerHistoryPanel
+                // Same height as the timer card.
+                style={{ flexGrow: 1 }}
+                sessions={pageSessions}
+                onEditSession={(session) =>
+                  navigation.navigate('EditTimelineEntry', {
+                    session,
+                    openedAt: Date.now(),
+                    returnTo: 'Timer',
+                  })
+                }
+                isLoading={historyLoading}
+                onSessionDeleted={(id) =>
+                  setHistory((prev) => prev.filter((session) => session.id !== id))
+                }
+              />
+            )),
+          ]}
         />
       </VStack>
 

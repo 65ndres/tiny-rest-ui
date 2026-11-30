@@ -31,6 +31,7 @@ import {
   timerSessionResetLinkStyle,
 } from '@/app/constants/screenLayout';
 import ScreenScrollLayout from '@/app/sharedComponents/ScreenScrollLayout';
+import { formatDiaperTitle } from '@/app/utils/diapers';
 import TimerDateTimePickerDrawer from '@/app/sharedComponents/TimerDateTimePickerDrawer';
 import TimerOutlineButton from '@/app/sharedComponents/timer/TimerOutlineButton';
 import TimerSectionCard from '@/app/sharedComponents/timer/TimerSectionCard';
@@ -56,8 +57,18 @@ const DRAWER_BACKGROUND = require('../../assets/images/bg-date-picker.png');
 const FUTURE_SKEW_MS = 60_000;
 const ERROR_COLOR = '#FFD700';
 
+/** Screens the edit form can return to when it's done. */
+export type EditTimelineEntryReturnRoute =
+  | 'NapTimeline'
+  | 'Timer'
+  | 'AddFeeding'
+  | 'AddDiaper'
+  | 'Reports';
+
 export type EditTimelineEntryParams = {
   session: TimerSession;
+  /** Where Save, Delete and Cancel go back to. Defaults to the Timeline. */
+  returnTo?: EditTimelineEntryReturnRoute;
   /** Changes on every open so the form starts fresh (drawer screens stay mounted). */
   openedAt: number;
 };
@@ -72,9 +83,9 @@ type PickerTarget = 'start' | 'end';
 const isNumericId = (id: string | undefined): id is string =>
   !!id && /^\d+$/.test(id);
 
-// Bottle feedings are a single moment, so they only have a start time.
+// Bottle feedings and diaper changes are a single moment: one time only.
 const isInstantSession = (session: TimerSession): boolean =>
-  session.run_type === 'bottle';
+  session.run_type === 'bottle' || session.run_type === 'diaper';
 
 const formatDay = (date: Date): string =>
   date.toLocaleDateString(undefined, {
@@ -85,7 +96,11 @@ const formatDay = (date: Date): string =>
 
 const getEntryTitle = (session: TimerSession, start: Date): string => {
   const kind =
-    session.run_type === 'sleeping' ? 'Sleep' : formatFeedingHistoryPrimary(session);
+    session.run_type === 'sleeping'
+      ? 'Sleep'
+      : session.run_type === 'diaper'
+        ? `Diaper · ${formatDiaperTitle(session)}`
+        : formatFeedingHistoryPrimary(session);
   return `${kind} · ${formatDay(start)}`;
 };
 
@@ -102,11 +117,12 @@ const validateTimes = (
   return null;
 };
 
-const EditTimelineEntryForm: React.FC<{ session: TimerSession }> = ({
-  session,
-}) => {
+const EditTimelineEntryForm: React.FC<{
+  session: TimerSession;
+  returnTo: EditTimelineEntryReturnRoute;
+}> = ({ session, returnTo }) => {
   const navigation =
-    useNavigation<DrawerNavigationProp<{ NapTimeline: undefined }>>();
+    useNavigation<DrawerNavigationProp<Record<EditTimelineEntryReturnRoute, undefined>>>();
 
   const [start, setStart] = useState(() => new Date(session.start_time));
   const [end, setEnd] = useState(() => new Date(session.end_time));
@@ -122,8 +138,8 @@ const EditTimelineEntryForm: React.FC<{ session: TimerSession }> = ({
   const isBusy = isSaving || isDeleting;
 
   const goBackToTimeline = useCallback(() => {
-    navigation.navigate('NapTimeline');
-  }, [navigation]);
+    navigation.navigate(returnTo);
+  }, [navigation, returnTo]);
 
   const openPicker = (target: PickerTarget) => {
     setPickerNow(new Date());
@@ -169,6 +185,7 @@ const EditTimelineEntryForm: React.FC<{ session: TimerSession }> = ({
           id: session.id,
           start,
           end,
+          run_type: session.run_type,
         });
         if (overlap) {
           setError(formatOverlapMessage(overlap));
@@ -229,7 +246,7 @@ const EditTimelineEntryForm: React.FC<{ session: TimerSession }> = ({
                 placeholder="Select time"
                 onPress={() => openPicker('start')}
                 disabled={isBusy}
-                accessibilityLabel="Edit feeding time"
+                accessibilityLabel={session.run_type === 'diaper' ? 'Edit diaper time' : 'Edit feeding time'}
                 isFirst
                 size="lg"
               />
@@ -301,7 +318,13 @@ const EditTimelineEntryForm: React.FC<{ session: TimerSession }> = ({
       <TimerDateTimePickerDrawer
         isOpen={activePicker !== null}
         title={
-          isInstant ? 'Feeding time' : activePicker === 'end' ? 'End time' : 'Start time'
+          isInstant
+            ? session.run_type === 'diaper'
+              ? 'Diaper time'
+              : 'Feeding time'
+            : activePicker === 'end'
+              ? 'End time'
+              : 'Start time'
         }
         value={activePicker === 'end' ? end : start}
         onChange={handlePickerChange}
@@ -364,8 +387,9 @@ const EditTimelineEntryForm: React.FC<{ session: TimerSession }> = ({
 };
 
 const EditTimelineEntryScreen: React.FC = () => {
-  const { session, openedAt } = useRoute<EditTimelineEntryRoute>().params;
-  return <EditTimelineEntryForm key={openedAt} session={session} />;
+  const { session, openedAt, returnTo = 'NapTimeline' } =
+    useRoute<EditTimelineEntryRoute>().params;
+  return <EditTimelineEntryForm key={openedAt} session={session} returnTo={returnTo} />;
 };
 
 const styles = StyleSheet.create({

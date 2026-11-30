@@ -3,12 +3,37 @@
  * timeline day (day start to day start) their start time falls in, the same
  * days the week timeline uses, so a night of sleep counts once.
  */
-import type { TimerSession } from '@/app/utils/timerHistory';
+import type { TimerRunType, TimerSession } from '@/app/utils/timerHistory';
 import {
   getSleptMs,
   getTimelineSegmentKind,
   type WeekTimelineDay,
 } from '@/app/utils/weekTimeline';
+
+/** The "All" tab lists every saved entry from this many days back. */
+export const REPORT_ALL_DAYS = 30;
+
+export const REPORT_ALL_RUN_TYPES: TimerRunType[] = [
+  'sleeping',
+  'nursing_left',
+  'nursing_right',
+  'bottle',
+  'diaper',
+];
+
+/** Entries for the "All" tab: the kinds it lists, newest first. */
+export const prepareAllEntries = (sessions: TimerSession[]): TimerSession[] =>
+  sessions
+    .filter((session) => session.run_type != null && REPORT_ALL_RUN_TYPES.includes(session.run_type))
+    .sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
+
+/** "Night sleep" or "Nap", by the same day window the charts use. */
+export const sleepEntryTitle = (
+  session: TimerSession,
+  dayStartMinutes: number,
+  dayEndMinutes: number
+): string =>
+  getTimelineSegmentKind(session, dayStartMinutes, dayEndMinutes) === 'night' ? 'Night sleep' : 'Nap';
 
 export type ReportRangeId = '7d' | '14d' | '30d' | '90d' | '1y';
 
@@ -148,6 +173,27 @@ export const summarizeFeeding = (days: ReportDayStats[]): FeedingSummary => ({
   bottleMlAvg: averageOverTrackedDays(days, hasFeeding, (day) => day.bottleMl),
   trackedDays: days.filter(hasFeeding).length,
 });
+
+/**
+ * Ranges whose chart has one column per day (1W, 2W, 1M); on these a column
+ * can be tapped to see that single day instead of the averages.
+ */
+export const canSelectReportDay = (rangeId: ReportRangeId): boolean =>
+  rangeId === '7d' || rangeId === '14d' || rangeId === '30d';
+
+/** The tapped day, if it is still one of the shown days (else back to averages). */
+export const findSelectedReportDay = (
+  days: ReportDayStats[],
+  rangeId: ReportRangeId,
+  selectedKey: string | null
+): ReportDayStats | null =>
+  selectedKey && canSelectReportDay(rangeId)
+    ? days.find((day) => day.key === selectedKey) ?? null
+    : null;
+
+/** "Tuesday, Nov 24", shown in place of the range dates while a day is picked. */
+export const formatReportDayLabel = (date: Date): string =>
+  date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
 export type ReportBucket = {
   key: string;

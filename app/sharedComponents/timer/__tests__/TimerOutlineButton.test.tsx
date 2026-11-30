@@ -35,9 +35,9 @@ describe('TimerOutlineButton', () => {
     expect(labelColor(tree)).toBe('white');
   });
 
-  it('keeps the other variants as they were', () => {
+  it('draws the solid variant moon gold with navy text', () => {
     expect(button(render({ variant: 'outline' })).props.className).not.toContain('error');
-    expect(button(render({ variant: 'solid' })).props.className).toContain('bg-white');
+    expect(button(render({ variant: 'solid' })).props.className).toContain('bg-[#d0b383]');
     expect(labelColor(render({ variant: 'solid' }))).toBe(TIMER_SOLID_BUTTON_CONTENT_COLOR);
   });
 

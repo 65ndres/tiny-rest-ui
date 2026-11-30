@@ -3,10 +3,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { DrawerNavigationProp } from '@react-navigation/drawer';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { Text } from '@/components/AppText';
 import {
+  deleteTimerRun,
   fetchTimerRunsInRange,
+  removeTimerSessionFromCache,
   filterSessionsInRange,
   formatFeedingHistoryPrimary,
   formatHumanDuration,
@@ -32,21 +41,24 @@ import {
   type TimelineSegmentKind,
   WEEK_TIMELINE_RUN_TYPES,
 } from '@/app/utils/weekTimeline';
-import { FEEDING_COLORS } from '@/app/constants/feedingTheme';
 import {
   NAP_COLOR,
   NIGHT_COLOR,
   SEGMENT_COLORS,
 } from '@/app/constants/timelineColors';
-import { layout } from '@/app/constants/screenLayout';
+import { GLASS_ACCENT, layout } from '@/app/constants/screenLayout';
 import { vh, vw } from '@/constants/appViewport';
+import HistoryEntrySheet from '@/app/sharedComponents/HistoryEntrySheet';
+import GlassBackground from '@/app/sharedComponents/GlassBackground';
 import ScreenComponent from '@/app/sharedComponents/ScreenComponent';
 import type { EditTimelineEntryParams } from '@/app/screens/EditTimelineEntryScreen';
 
-const AXIS_WIDTH = vw(62);
+// Wide enough for bold "11:30 PM".
+const AXIS_WIDTH = vw(68);
 const MIN_BAR_HEIGHT = 3;
 const MIN_FEEDING_HEIGHT = vh(7);
-const NOW_COLOR = '#ffffff';
+// Current-time line and dot: the app's moon gold (stars, icon circles).
+const NOW_COLOR = GLASS_ACCENT;
 const GRID_COLOR = 'rgba(255,255,255,0.12)';
 
 // Icon colors inside the summary card's white circle: deeper shades of the
@@ -119,6 +131,8 @@ const NapTimelineScreen: React.FC = () => {
   const [babyName, setBabyName] = useState<string | null>(null);
   const [sessions, setSessions] = useState<TimerSession[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailSession, setDetailSession] = useState<TimerSession | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [chartHeight, setChartHeight] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -207,6 +221,39 @@ const NapTimelineScreen: React.FC = () => {
       }
     }
   }, [days]);
+
+  const confirmDelete = useCallback(
+    (session: TimerSession) => {
+      Alert.alert(
+        'Delete entry',
+        'Are you sure you want to delete this session? This cannot be undone.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              setIsDeleting(true);
+              try {
+                const token = await AsyncStorage.getItem('token');
+                if (token && /^\d+$/.test(session.id)) {
+                  await deleteTimerRun(token, Number(session.id));
+                }
+                await removeTimerSessionFromCache(session.id);
+                setDetailSession(null);
+                await loadWeek();
+              } catch {
+                Alert.alert('Error', 'Could not delete this entry. Please try again.');
+              } finally {
+                setIsDeleting(false);
+              }
+            },
+          },
+        ]
+      );
+    },
+    [loadWeek]
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -404,16 +451,14 @@ const NapTimelineScreen: React.FC = () => {
 
         {selectedSession ? (
           <Pressable
-            accessibilityLabel={`Edit entry: ${summaryTitle}, ${summaryRange}`}
+            accessibilityLabel={`${summaryTitle}, ${summaryRange}`}
+            accessibilityHint="Shows all details"
             accessibilityRole="button"
-            onPress={() =>
-              navigation.navigate('EditTimelineEntry', {
-                session: selectedSession,
-                openedAt: Date.now(),
-              })
-            }
+            onPress={() => setDetailSession(selectedSession)}
             style={styles.summaryCard}
           >
+            {/* Same frosted navy glass as the Home cards. */}
+            <GlassBackground borderRadius={styles.summaryCard.borderRadius} />
             <View
               style={[
                 styles.summaryAccent,
@@ -451,9 +496,26 @@ const NapTimelineScreen: React.FC = () => {
           </View>
         )}
       </View>
+      {/* Same details sheet as History: loader, details, Edit and Delete. */}
+      <HistoryEntrySheet
+        session={detailSession}
+        onClose={() => setDetailSession(null)}
+        onEdit={(session) => {
+          setDetailSession(null);
+          navigation.navigate('EditTimelineEntry', {
+            session,
+            openedAt: Date.now(),
+          });
+        }}
+        onDelete={confirmDelete}
+        isDeleting={isDeleting}
+      />
     </ScreenComponent>
   );
 };
+
+/** Day names, dates, hour labels and the color legend: bold and near-white so they read over the background. */
+const AXIS_TEXT_COLOR = 'rgba(255,255,255,0.92)';
 
 const styles = StyleSheet.create({
   screen: {
@@ -493,12 +555,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dayHeaderName: {
-    color: 'rgba(255,255,255,0.75)',
+    color: AXIS_TEXT_COLOR,
     fontSize: layout.fontSm,
+    fontWeight: '700',
   },
   dayHeaderDate: {
-    color: 'rgba(255,255,255,0.75)',
+    color: AXIS_TEXT_COLOR,
     fontSize: layout.fontSm,
+    fontWeight: '700',
     marginTop: layout.space2,
   },
   chart: {
@@ -519,8 +583,9 @@ const styles = StyleSheet.create({
   hourLabel: {
     width: AXIS_WIDTH - layout.space6,
     marginRight: layout.space6,
-    color: 'rgba(255,255,255,0.75)',
+    color: AXIS_TEXT_COLOR,
     fontSize: layout.fontXs,
+    fontWeight: '700',
     textAlign: 'right',
   },
   gridLine: {
@@ -605,8 +670,9 @@ const styles = StyleSheet.create({
     borderRadius: vh(5),
   },
   legendLabel: {
-    color: 'rgba(255,255,255,0.75)',
+    color: AXIS_TEXT_COLOR,
     fontSize: layout.fontSm,
+    fontWeight: '700',
   },
   summaryCard: {
     flexDirection: 'row',
@@ -616,7 +682,7 @@ const styles = StyleSheet.create({
     marginTop: layout.space12,
     paddingHorizontal: layout.space16,
     borderRadius: layout.radius12,
-    backgroundColor: FEEDING_COLORS.cardBackground,
+    backgroundColor: 'transparent',
     overflow: 'hidden',
   },
   summaryAccent: {

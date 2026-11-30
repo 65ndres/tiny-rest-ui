@@ -9,7 +9,10 @@ export const PLAN_COMPARISON_FEATURES = [
   { label: 'Sleep tracking', includedInBasic: true },
   { label: 'Nap time prediction', includedInBasic: true },
   { label: 'Feeding tracking', includedInBasic: false },
+  { label: 'Pee & poo tracking', includedInBasic: false },
   { label: 'Timeline of entries', includedInBasic: false },
+  { label: 'Reports & trends', includedInBasic: false },
+  { label: 'Multiple baby profiles', includedInBasic: false },
   { label: 'Soothing sounds', includedInBasic: false },
   { label: 'Premium support', includedInBasic: false },
 ] as const;

@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from '@/components/AppText';
 import { useAuth } from '@/app/context/AuthContext';
@@ -32,10 +32,16 @@ import {
   averageOverTrackedDays,
   buildReportDayStats,
   bucketReportDays,
+  canSelectReportDay,
+  findSelectedReportDay,
+  formatReportDayLabel,
   formatRangeLabel,
   formatReportDuration,
   formatVolume,
   getReportRangeDays,
+  prepareAllEntries,
+  REPORT_ALL_DAYS,
+  sleepEntryTitle,
   hasFeeding,
   hasSleep,
   niceAxis,
@@ -53,22 +59,35 @@ import {
   NURSING_COLOR,
 } from '@/app/constants/timelineColors';
 import {
+  GLASS_ACCENT,
+  GLASS_ON_ACCENT,
   glassCardClassName,
   glassCardStyle,
+  glassSurfaceStyle,
   HOME_HORIZONTAL_PADDING,
   layout,
   timerContentStackClassName,
 } from '@/app/constants/screenLayout';
 import { vh, vw } from '@/constants/appViewport';
 import FeedingSegmentTabs from '@/app/sharedComponents/feeding/FeedingSegmentTabs';
+import GlassBackground from '@/app/sharedComponents/GlassBackground';
 import ScreenComponent from '@/app/sharedComponents/ScreenComponent';
+import SessionHistoryList from '@/app/sharedComponents/SessionHistoryList';
+import { historyEntryTitle } from '@/app/sharedComponents/HistoryEntrySheet';
+import type { EditTimelineEntryParams } from '@/app/screens/EditTimelineEntryScreen';
 
-type ReportTab = 'sleep' | 'feeding';
+type ReportTab = 'sleep' | 'feeding' | 'all';
 
 const TABS: { id: ReportTab; label: string }[] = [
   { id: 'sleep', label: 'Sleep' },
   { id: 'feeding', label: 'Feeding' },
+  { id: 'all', label: 'All' },
 ];
+
+type ReportsNavigation = DrawerNavigationProp<{
+  Home: undefined;
+  EditTimelineEntry: EditTimelineEntryParams;
+}>;
 
 const GRID_COLOR = 'rgba(255,255,255,0.12)';
 const MUTED_TEXT = 'rgba(255,255,255,0.75)';
@@ -154,7 +173,11 @@ const StackedBarChart: React.FC<{
   series: ChartSeries[];
   axisSteps: number[];
   formatTick: (value: number) => string;
-}> = ({ buckets, series, axisSteps, formatTick }) => {
+  /** The tapped column; the others dim while one is picked. */
+  selectedKey?: string | null;
+  /** Makes each column tappable (ranges with one column per day). */
+  onSelectBucket?: (key: string) => void;
+}> = ({ buckets, series, axisSteps, formatTick, selectedKey = null, onSelectBucket }) => {
   const [chartHeight, setChartHeight] = useState(0);
   const totals = buckets.map((bucket) =>
     series.reduce((sum, item) => sum + item.value(bucket), 0)
@@ -187,9 +210,11 @@ const StackedBarChart: React.FC<{
             </View>
           ))}
         <View style={styles.columns}>
-          {buckets.map((bucket) => (
-            <View key={bucket.key} style={styles.column}>
-              <View style={styles.barStack}>
+          {buckets.map((bucket) => {
+            const isSelected = bucket.key === selectedKey;
+            const isDimmed = selectedKey != null && !isSelected;
+            const bars = (
+              <View style={[styles.barStack, isDimmed && styles.barStackDimmed]}>
                 {series.map((item, index) => {
                   const value = item.value(bucket);
                   if (value <= 0) return null;
@@ -204,21 +229,55 @@ const StackedBarChart: React.FC<{
                   );
                 })}
               </View>
-            </View>
-          ))}
+            );
+            return onSelectBucket ? (
+              <Pressable
+                key={bucket.key}
+                style={styles.column}
+                onPress={() => onSelectBucket(bucket.key)}
+                accessibilityRole="button"
+                accessibilityLabel={formatReportDayLabel(bucket.days[0].start)}
+                accessibilityHint={
+                  isSelected ? 'Shows the averages again' : 'Shows this day only'
+                }
+                accessibilityState={{ selected: isSelected }}
+              >
+                {bars}
+              </Pressable>
+            ) : (
+              <View key={bucket.key} style={styles.column}>
+                {bars}
+              </View>
+            );
+          })}
         </View>
       </View>
       <View style={styles.xLabels}>
         {/* Label every few columns, counting back from the latest one. */}
-        {buckets.map((bucket, index) => (
-          <View key={bucket.key} style={styles.xLabelSlot}>
-            {(buckets.length - 1 - index) % labelEvery === 0 ? (
-              <Text style={styles.xLabel} numberOfLines={1}>
-                {bucket.label}
-              </Text>
-            ) : null}
-          </View>
-        ))}
+        {buckets.map((bucket, index) => {
+          const isSelected = bucket.key === selectedKey;
+          // The picked day's label always shows, in gold.
+          const showLabel = isSelected || (buckets.length - 1 - index) % labelEvery === 0;
+          return (
+            <Pressable
+              key={bucket.key}
+              style={styles.xLabelSlot}
+              onPress={onSelectBucket ? () => onSelectBucket(bucket.key) : undefined}
+              disabled={!onSelectBucket}
+              // The column above is the button screen readers use.
+              accessible={false}
+            >
+              {showLabel ? (
+                <Text
+                  style={[styles.xLabel, isSelected && styles.xLabelSelected]}
+                  numberOfLines={1}
+                >
+                  {bucket.label}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -243,12 +302,37 @@ const LegendStat: React.FC<{
 const formatCount = (value: number): string =>
   (Math.round(value * 10) / 10).toString();
 
+const timesLabel = (count: number): string => `${count} ${count === 1 ? 'time' : 'times'}`;
+
+/** The line under the summary: what the numbers cover, and how to pick a day. */
+export const reportNote = ({
+  trackedDays,
+  isDaySelected,
+  canSelectDay,
+}: {
+  trackedDays: number;
+  isDaySelected: boolean;
+  canSelectDay: boolean;
+}): string => {
+  if (isDaySelected) {
+    return trackedDays === 0
+      ? 'Nothing logged on this day.'
+      : 'Tap the day again for averages.';
+  }
+  if (trackedDays === 0) return 'Nothing logged in this period.';
+  const days = `${trackedDays} tracked ${trackedDays === 1 ? 'day' : 'days'}`;
+  // Kept to one line: the summary labels already say "avg".
+  return canSelectDay ? `${days}. Tap a day to see it.` : `Averaged over ${days}.`;
+};
+
 const ReportsScreen: React.FC = () => {
-  const navigation = useNavigation<DrawerNavigationProp<{ Home: undefined }>>();
+  const navigation = useNavigation<ReportsNavigation>();
   const { user } = useAuth();
   const isProUser = user?.subscription_type === 'pro';
   const [activeTab, setActiveTab] = useState<ReportTab>('sleep');
   const [rangeId, setRangeId] = useState<ReportRangeId>('7d');
+  // A tapped day (1W/2W/1M): the summary shows just that day instead of averages.
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [dayWindow, setDayWindow] = useState<DayWindow>({
     startMinutes: DEFAULT_DAY_START_MINUTES,
     endMinutes: DEFAULT_DAY_END_MINUTES,
@@ -257,6 +341,11 @@ const ReportsScreen: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  // "All" tab: every saved entry from the last 30 days, newest first.
+  const [allEntries, setAllEntries] = useState<TimerSession[]>([]);
+  const [allLoading, setAllLoading] = useState(false);
+  const [allError, setAllError] = useState<string | null>(null);
+  const allRequestIdRef = useRef(0);
 
   const days = useMemo(
     () =>
@@ -283,8 +372,22 @@ const ReportsScreen: React.FC = () => {
     () => bucketReportDays(dayStats, rangeId),
     [dayStats, rangeId]
   );
-  const sleepSummary = useMemo(() => summarizeSleep(dayStats), [dayStats]);
-  const feedingSummary = useMemo(() => summarizeFeeding(dayStats), [dayStats]);
+  const selectedDay = useMemo(
+    () => findSelectedReportDay(dayStats, rangeId, selectedDayKey),
+    [dayStats, rangeId, selectedDayKey]
+  );
+  // A picked day's own totals (an "average" over that one day), else the range's averages.
+  const sleepSummary = useMemo(
+    () => summarizeSleep(selectedDay ? [selectedDay] : dayStats),
+    [dayStats, selectedDay]
+  );
+  const feedingSummary = useMemo(
+    () => summarizeFeeding(selectedDay ? [selectedDay] : dayStats),
+    [dayStats, selectedDay]
+  );
+  const canSelectDay = canSelectReportDay(rangeId);
+  const toggleDay = (key: string) =>
+    setSelectedDayKey((current) => (current === key ? null : key));
   const volumeUnit = useMemo(() => preferredVolumeUnit(sessions), [sessions]);
 
   const loadProfile = useCallback(async () => {
@@ -343,6 +446,55 @@ const ReportsScreen: React.FC = () => {
     }, [loadRange])
   );
 
+  const allDays = useMemo(
+    () => buildWeekTimelineDays(new Date(), dayWindow.startMinutes, REPORT_ALL_DAYS),
+    [dayWindow.startMinutes]
+  );
+
+  const loadAll = useCallback(async () => {
+    const requestId = ++allRequestIdRef.current;
+    const { from, to } = getWeekTimelineRange(allDays);
+    setAllLoading(true);
+    setAllError(null);
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const loaded = token
+        ? await fetchTimerRunsInRange(token, from, to)
+        : filterSessionsInRange(await loadTimerHistoryFromCache(), from, to);
+      if (requestId !== allRequestIdRef.current) return;
+      setAllEntries(prepareAllEntries(loaded));
+    } catch {
+      if (requestId !== allRequestIdRef.current) return;
+      setAllError('Could not load your entries. Please try again.');
+    } finally {
+      if (requestId === allRequestIdRef.current) setAllLoading(false);
+    }
+  }, [allDays]);
+
+  // Loaded when the tab opens (and again each time the screen comes back).
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab === 'all') void loadAll();
+    }, [activeTab, loadAll])
+  );
+
+  const allEntryTitle = useCallback(
+    (session: TimerSession) =>
+      session.run_type === 'sleeping'
+        ? sleepEntryTitle(session, dayWindow.startMinutes, dayWindow.endMinutes)
+        : historyEntryTitle(session),
+    [dayWindow]
+  );
+
+  const handleAllEntryDeleted = useCallback(
+    (id: string) => {
+      setAllEntries((prev) => prev.filter((session) => session.id !== id));
+      // The charts count it too.
+      setSessions((prev) => prev.filter((session) => session.id !== id));
+    },
+    []
+  );
+
   // Reports is Pro-only and hidden from free users' menu; send anyone who
   // still lands here (e.g. a subscription that lapsed) back home.
   useEffect(() => {
@@ -350,6 +502,7 @@ const ReportsScreen: React.FC = () => {
   }, [isProUser, navigation]);
 
   const isSleep = activeTab === 'sleep';
+  const isAll = activeTab === 'all';
   const trackedDays = isSleep
     ? sleepSummary.trackedDays
     : feedingSummary.trackedDays;
@@ -398,157 +551,213 @@ const ReportsScreen: React.FC = () => {
         <View className={`${timerContentStackClassName} flex-1 min-h-0`}>
           <View
             className={glassCardClassName}
-            style={[glassCardStyle, styles.card]}
+            style={[glassCardStyle, glassSurfaceStyle, styles.card]}
           >
+            <GlassBackground borderRadius={glassCardStyle.borderRadius as number} />
             <FeedingSegmentTabs
               tabs={TABS}
               activeTab={activeTab}
               onChange={setActiveTab}
             />
 
-            <View style={styles.ranges}>
-              {REPORT_RANGES.map((range) => {
-                const isActive = range.id === rangeId;
-                return (
-                  <Pressable
-                    key={range.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive }}
-                    accessibilityLabel={`Last ${range.days} days`}
-                    onPress={() => setRangeId(range.id)}
-                    style={[
-                      styles.rangePill,
-                      isActive && styles.rangePillActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.rangeLabel,
-                        isActive && styles.rangeLabelActive,
-                      ]}
-                    >
-                      {range.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.rangeDates}>
-              {formatRangeLabel(days[0].start, days[days.length - 1].start)}
-            </Text>
-
-            <View style={styles.summary}>
-              {isSleep ? (
-                <>
-                  <Donut
-                    slices={[
-                      { value: sleepSummary.napAvgMs, color: NAP_COLOR },
-                      { value: sleepSummary.nightAvgMs, color: NIGHT_COLOR },
-                    ]}
-                  >
-                    <Text
-                      style={styles.donutLabel}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      Daily total avg
-                    </Text>
-                    <Text
-                      style={styles.donutValue}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {formatReportDuration(sleepSummary.totalAvgMs)}
-                    </Text>
-                  </Donut>
-                  <View style={styles.legendRow}>
-                    <LegendStat
-                      color={NAP_COLOR}
-                      label="Nap avg"
-                      value={formatReportDuration(sleepSummary.napAvgMs)}
+            {isAll ? (
+              <>
+                <Text style={styles.rangeDates}>
+                  {formatRangeLabel(allDays[0].start, allDays[allDays.length - 1].start)}
+                </Text>
+                <Text style={styles.note}>
+                  {allError ??
+                    (allLoading
+                      ? ' '
+                      : allEntries.length === 0
+                        ? 'Nothing logged in the last 30 days.'
+                        : `${allEntries.length} ${allEntries.length === 1 ? 'entry' : 'entries'} in the last 30 days.`)}
+                </Text>
+                {/* Can be long, so this part scrolls; the tabs stay put. */}
+                <ScrollView
+                  testID="all-entries"
+                  style={styles.allList}
+                  contentContainerStyle={styles.allListContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {allLoading && allEntries.length === 0 ? (
+                    <ActivityIndicator color="white" size="large" />
+                  ) : (
+                    <SessionHistoryList
+                      sessions={allEntries}
+                      entryTitle={allEntryTitle}
+                      onSessionDeleted={handleAllEntryDeleted}
+                      onEditSession={(session) =>
+                        navigation.navigate('EditTimelineEntry', {
+                          session,
+                          openedAt: Date.now(),
+                          returnTo: 'Reports',
+                        })
+                      }
                     />
-                    <LegendStat
-                      color={NIGHT_COLOR}
-                      label="Night avg"
-                      value={formatReportDuration(sleepSummary.nightAvgMs)}
-                    />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Donut
-                    slices={[
-                      {
-                        value: feedingSummary.nursingCountAvg,
-                        color: NURSING_COLOR,
-                      },
-                      {
-                        value: feedingSummary.bottleCountAvg,
-                        color: BOTTLE_COLOR,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={styles.donutLabel}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      Feedings / day
-                    </Text>
-                    <Text
-                      style={styles.donutValue}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {formatCount(feedingsAvg)}
-                    </Text>
-                  </Donut>
-                  <View style={styles.legendRow}>
-                    <LegendStat
-                      color={NURSING_COLOR}
-                      label="Nursing"
-                      value={formatReportDuration(feedingSummary.nursingAvgMs)}
-                      detail={`${formatCount(feedingSummary.nursingCountAvg)} per day`}
-                    />
-                    <LegendStat
-                      color={BOTTLE_COLOR}
-                      label="Bottle"
-                      value={formatVolume(
-                        feedingSummary.bottleMlAvg,
-                        volumeUnit
-                      )}
-                      detail={`${formatCount(feedingSummary.bottleCountAvg)} per day`}
-                    />
-                  </View>
-                </>
-              )}
-              {isLoading ? (
-                <View style={styles.loadingOverlay}>
-                  <ActivityIndicator color="white" size="large" />
+                  )}
+                </ScrollView>
+              </>
+            ) : (
+              <>
+                <View style={styles.ranges}>
+                  {REPORT_RANGES.map((range) => {
+                    const isActive = range.id === rangeId;
+                    return (
+                      <Pressable
+                        key={range.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive }}
+                        accessibilityLabel={`Last ${range.days} days`}
+                        onPress={() => {
+                          setRangeId(range.id);
+                          setSelectedDayKey(null);
+                        }}
+                        style={[
+                          styles.rangePill,
+                          isActive && styles.rangePillActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.rangeLabel,
+                            isActive && styles.rangeLabelActive,
+                          ]}
+                        >
+                          {range.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-              ) : null}
-            </View>
 
-            <Text style={styles.note}>
-              {loadError ??
-                (isLoading
-                  ? ' '
-                  : trackedDays === 0
-                    ? 'Nothing logged in this period.'
-                    : `Averaged over ${trackedDays} tracked ${trackedDays === 1 ? 'day' : 'days'}.`)}
-            </Text>
+                <Text style={[styles.rangeDates, selectedDay && styles.rangeDatesSelected]}>
+                  {selectedDay
+                    ? formatReportDayLabel(selectedDay.start)
+                    : formatRangeLabel(days[0].start, days[days.length - 1].start)}
+                </Text>
 
-            <View style={styles.chartCard}>
-              <StackedBarChart
-                buckets={buckets}
-                series={isSleep ? sleepSeries : feedingSeries}
-                axisSteps={
-                  isSleep ? SLEEP_AXIS_STEPS_HOURS : FEEDING_AXIS_STEPS
-                }
-                formatTick={(value) => (isSleep ? `${value}h` : String(value))}
-              />
-            </View>
+                <View style={styles.summary}>
+                  {isSleep ? (
+                    <>
+                      <Donut
+                        slices={[
+                          { value: sleepSummary.napAvgMs, color: NAP_COLOR },
+                          { value: sleepSummary.nightAvgMs, color: NIGHT_COLOR },
+                        ]}
+                      >
+                        <Text
+                          style={styles.donutLabel}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {selectedDay ? 'Total sleep' : 'Daily total avg'}
+                        </Text>
+                        <Text
+                          style={styles.donutValue}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {formatReportDuration(sleepSummary.totalAvgMs)}
+                        </Text>
+                      </Donut>
+                      <View style={styles.legendRow}>
+                        <LegendStat
+                          color={NAP_COLOR}
+                          label={selectedDay ? 'Nap' : 'Nap avg'}
+                          value={formatReportDuration(sleepSummary.napAvgMs)}
+                        />
+                        <LegendStat
+                          color={NIGHT_COLOR}
+                          label={selectedDay ? 'Night' : 'Night avg'}
+                          value={formatReportDuration(sleepSummary.nightAvgMs)}
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Donut
+                        slices={[
+                          {
+                            value: feedingSummary.nursingCountAvg,
+                            color: NURSING_COLOR,
+                          },
+                          {
+                            value: feedingSummary.bottleCountAvg,
+                            color: BOTTLE_COLOR,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={styles.donutLabel}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {selectedDay ? 'Feedings' : 'Feedings / day'}
+                        </Text>
+                        <Text
+                          style={styles.donutValue}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {formatCount(feedingsAvg)}
+                        </Text>
+                      </Donut>
+                      <View style={styles.legendRow}>
+                        <LegendStat
+                          color={NURSING_COLOR}
+                          label="Nursing"
+                          value={formatReportDuration(feedingSummary.nursingAvgMs)}
+                          detail={
+                            selectedDay
+                              ? timesLabel(selectedDay.nursingCount)
+                              : `${formatCount(feedingSummary.nursingCountAvg)} per day`
+                          }
+                        />
+                        <LegendStat
+                          color={BOTTLE_COLOR}
+                          label="Bottle"
+                          value={formatVolume(
+                            feedingSummary.bottleMlAvg,
+                            volumeUnit
+                          )}
+                          detail={
+                            selectedDay
+                              ? timesLabel(selectedDay.bottleCount)
+                              : `${formatCount(feedingSummary.bottleCountAvg)} per day`
+                          }
+                        />
+                      </View>
+                    </>
+                  )}
+                  {isLoading ? (
+                    <View style={styles.loadingOverlay}>
+                      <ActivityIndicator color="white" size="large" />
+                    </View>
+                  ) : null}
+                </View>
+
+                <Text style={styles.note}>
+                  {loadError ??
+                    (isLoading
+                      ? ' '
+                      : reportNote({ trackedDays, isDaySelected: selectedDay != null, canSelectDay }))}
+                </Text>
+
+                <View style={styles.chartCard}>
+                  <StackedBarChart
+                    buckets={buckets}
+                    series={isSleep ? sleepSeries : feedingSeries}
+                    axisSteps={
+                      isSleep ? SLEEP_AXIS_STEPS_HOURS : FEEDING_AXIS_STEPS
+                    }
+                    formatTick={(value) => (isSleep ? `${value}h` : String(value))}
+                    selectedKey={selectedDay?.key ?? null}
+                    onSelectBucket={canSelectDay ? toggleDay : undefined}
+                  />
+                </View>
+              </>
+            )}
           </View>
         </View>
       </View>
@@ -580,7 +789,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rangePillActive: {
-    backgroundColor: '#ffffff',
+    backgroundColor: GLASS_ACCENT,
   },
   rangeLabel: {
     color: '#ffffff',
@@ -589,7 +798,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   rangeLabelActive: {
-    color: '#3d5a73',
+    color: GLASS_ON_ACCENT,
   },
   rangeDates: {
     color: '#ffffff',
@@ -597,6 +806,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
     marginTop: layout.space20,
+  },
+  // A picked day reads in gold, like its chart label.
+  rangeDatesSelected: {
+    color: GLASS_ACCENT,
   },
   summary: {
     alignItems: 'center',
@@ -670,6 +883,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: layout.space16,
   },
+  // The "All" list takes the rest of the card and scrolls.
+  allList: {
+    flex: 1,
+    minHeight: 0,
+    marginTop: layout.space16,
+  },
+  allListContent: {
+    paddingBottom: layout.space16,
+  },
   // Takes whatever height the card has left after the summary.
   chartCard: {
     flex: 1,
@@ -726,6 +948,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: vh(3),
     overflow: 'hidden',
   },
+  barStackDimmed: {
+    opacity: 0.35,
+  },
   xLabels: {
     flexDirection: 'row',
     marginLeft: AXIS_WIDTH,
@@ -741,6 +966,10 @@ const styles = StyleSheet.create({
     color: MUTED_TEXT,
     fontSize: layout.fontXs,
     textAlign: 'center',
+  },
+  xLabelSelected: {
+    color: GLASS_ACCENT,
+    fontWeight: '700',
   },
 });
 

@@ -68,7 +68,7 @@ struct WidgetPayload {
             let subtitle = defaults.string(forKey: "widget.subtitle")
             return WidgetPayload(
                 mode: .timer,
-                label: timerTypeLabel(timerType),
+                label: defaults.string(forKey: "widget.timerLabel") ?? timerKindFallbackLabel(timerType),
                 value: elapsed ?? "",
                 subtitle: paused ? (subtitle ?? "paused") : nil,
                 timerType: timerType,
@@ -91,19 +91,11 @@ struct WidgetPayload {
     }
 }
 
-private func timerTypeLabel(_ type: String) -> String {
-    switch type {
-    case "nursing_left":
-        return "nursing left"
-    case "nursing_right":
-        return "nursing right"
-    case "bottle":
-        return "bottle feeding"
-    case "sleeping":
-        return "sleep timer"
-    default:
-        return type.replacingOccurrences(of: "_", with: " ")
-    }
+/// "HH:MM:SS" (as the app stores a paused timer) to seconds.
+private func parseClock(_ text: String) -> TimeInterval {
+    let parts = text.split(separator: ":").compactMap { Double($0) }
+    guard parts.count == 3 else { return 0 }
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
 }
 
 private enum ISO8601DateParser {
@@ -154,6 +146,7 @@ struct SimpleEntry: TimelineEntry {
 
 struct widgetEntryView: View {
     var entry: Provider.Entry
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
         Group {
@@ -173,36 +166,19 @@ struct widgetEntryView: View {
                         .lineLimit(2)
                 }
             } else if entry.payload.mode == .timer {
+                // Same layout as the Home panel and Live Activity.
                 VStack(alignment: .center, spacing: 6) {
-                    Group {
-                        if entry.payload.timerPaused {
-                            Text(entry.payload.timerElapsed ?? entry.payload.value)
-                        } else if let start = entry.payload.timerStart {
-                            Text(
-                                timerInterval: start...Date.distantFuture,
-                                countsDown: false,
-                                showsHours: true
-                            )
-                        } else {
-                            Text("--:--:--")
-                        }
-                    }
-                    .font(.system(size: 42, weight: .regular, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .minimumScaleFactor(0.65)
-                    .lineLimit(1)
+                    TimerKindText(label: entry.payload.label, size: family == .systemSmall ? 15 : 18)
 
-                    Text(entry.payload.label.lowercased())
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
+                    TimerClock(
+                        start: entry.payload.timerStart,
+                        pausedElapsed: entry.payload.timerPaused
+                            ? parseClock(entry.payload.timerElapsed ?? entry.payload.value)
+                            : nil,
+                        digitSize: family == .systemSmall ? 30 : 42
+                    )
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .offset(y: -6)
             } else {
                 VStack(alignment: .center, spacing: 8) {
                     Text(entry.payload.label)

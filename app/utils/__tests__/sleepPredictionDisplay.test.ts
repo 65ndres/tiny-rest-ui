@@ -1,4 +1,5 @@
 import {
+  NEWBORN_NAP_MESSAGE,
   formatPredictionDisplay,
   getOverdueMinutes,
   type SleepPrediction,
@@ -22,6 +23,16 @@ const nextNap: SleepPrediction = {
 };
 
 describe('sleep prediction display', () => {
+  it('shows the on-demand newborn message instead of a nap time', () => {
+    const newborn: SleepPrediction = { ...nextNap, status: 'newborn', predicted_at: null, wake_window_minutes: null };
+    expect(formatPredictionDisplay(newborn)).toEqual({
+      label: 'next sleep',
+      value: 'On demand',
+      subtitle: 'Newborns nap every 30 to 90 minutes on demand.',
+    });
+    expect(NEWBORN_NAP_MESSAGE).toBe('Newborns nap every 30 to 90 minutes on demand.');
+  });
+
   it('shows the clock time while the nap is still ahead or due now', () => {
     expect(formatPredictionDisplay(nextNap, minutesAfterDue(-10))).toEqual({
       label: 'next sleep',

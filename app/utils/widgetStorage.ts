@@ -14,6 +14,11 @@ import {
   type TimerRunApiRecord,
   type TimerRunType,
 } from '@/app/utils/timerHistory';
+import {
+  DEFAULT_DAY_WINDOW,
+  timerKindLabel,
+  type DayWindow,
+} from '@/app/utils/timerKindLabel';
 
 const APP_GROUP = 'group.com.afre92.tinyrest';
 
@@ -27,6 +32,8 @@ const KEYS = {
   timerStart: 'widget.timerStart',
   timerPaused: 'widget.timerPaused',
   timerElapsed: 'widget.timerElapsed',
+  // "napping", "sleeping", "nursing left", ... shown above the clock.
+  timerLabel: 'widget.timerLabel',
 } as const;
 
 const storage = new ExtensionStorage(APP_GROUP);
@@ -35,17 +42,27 @@ const reload = () => {
   ExtensionStorage.reloadWidget();
 };
 
+// The selected baby's day window, so a sleep timer reads "napping" or
+// "sleeping" on the Live Activity exactly as it does on Home.
+let dayWindow: DayWindow = DEFAULT_DAY_WINDOW;
+
+export const setWidgetDayWindow = (window: DayWindow | null): void => {
+  dayWindow = window ?? DEFAULT_DAY_WINDOW;
+};
+
 const safelySyncLiveActivity = (
   startTime: string,
   timerType: TimerRunType,
   paused: boolean,
-  elapsedMs: number
+  elapsedMs: number,
+  label: string
 ): void => {
   void syncLiveActivity(
     startTime,
     timerType,
     paused,
-    elapsedMs
+    elapsedMs,
+    label
   ).catch(() => {
     // Live Activities may be disabled by the user or unavailable on this device.
   });
@@ -127,6 +144,7 @@ export const syncWidgetPrediction = (display: SleepPredictionDisplay): void => {
   storage.remove(KEYS.timerStart);
   storage.remove(KEYS.timerPaused);
   storage.remove(KEYS.timerElapsed);
+  storage.remove(KEYS.timerLabel);
   safelyEndLiveActivity();
   reload();
 };
@@ -150,6 +168,8 @@ export const syncWidgetActiveTimer = (
   storage.set(KEYS.timerType, timerType);
   storage.set(KEYS.timerStart, run.start_time);
   storage.set(KEYS.timerPaused, paused ? 1 : 0);
+  const label = timerKindLabel(timerType, new Date(run.start_time), dayWindow);
+  storage.set(KEYS.timerLabel, label);
 
   if (paused) {
     storage.set(KEYS.timerElapsed, formatDuration(elapsedMs));
@@ -165,7 +185,8 @@ export const syncWidgetActiveTimer = (
     run.start_time,
     timerType,
     paused,
-    paused ? elapsedMs : 0
+    paused ? elapsedMs : 0,
+    label
   );
   reload();
 };
@@ -191,6 +212,7 @@ export const syncLocalTimerToWidget = (state: LocalTimerWidgetState): void => {
 
 export const clearWidgetTimer = (): void => {
   storage.remove(KEYS.mode);
+  storage.remove(KEYS.timerLabel);
   storage.remove(KEYS.timerType);
   storage.remove(KEYS.timerStart);
   storage.remove(KEYS.timerPaused);

@@ -6,7 +6,8 @@ export type SleepPredictionStatus =
   | 'currently_napping'
   | 'currently_sleeping'
   | 'bedtime'
-  | 'needs_birthdate';
+  | 'needs_birthdate'
+  | 'newborn';
 
 export type SleepPredictionActiveSleep = {
   start_time: string;
@@ -31,6 +32,9 @@ export type SleepPredictionDisplay = {
   /** Set for a running timer; Home draws it as a labelled HH:MM:SS clock. */
   elapsedMs?: number;
 };
+
+/** Shown instead of a nap time while the API says the baby is a newborn. */
+export const NEWBORN_NAP_MESSAGE = 'Newborns nap every 30 to 90 minutes on demand.';
 
 const authHeaders = (token: string) => ({
   Authorization: `Bearer ${token}`,
@@ -132,6 +136,12 @@ export const formatPredictionDisplay = (
         label: 'next sleep',
         value: '--:--',
         subtitle: 'Set birthdate in Profile',
+      };
+    case 'newborn':
+      return {
+        label: 'next sleep',
+        value: 'On demand',
+        subtitle: NEWBORN_NAP_MESSAGE,
       };
     case 'next_nap':
     default: {

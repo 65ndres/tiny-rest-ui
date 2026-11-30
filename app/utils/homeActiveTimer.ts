@@ -9,6 +9,22 @@ import {
   type TimerRunApiRecord,
 } from '@/app/utils/timerHistory';
 
+/**
+ * Where tapping the Home prediction panel goes: the running timer's screen,
+ * or Add sleep (the Timer screen) when only the prediction is showing.
+ */
+export const predictionPanelTarget = (
+  runningTimerRoute: 'Timer' | 'AddFeeding' | null
+): { route: 'Timer' | 'AddFeeding'; accessibilityLabel: string } => {
+  if (runningTimerRoute === 'AddFeeding') {
+    return { route: 'AddFeeding', accessibilityLabel: 'Open feeding timer' };
+  }
+  if (runningTimerRoute === 'Timer') {
+    return { route: 'Timer', accessibilityLabel: 'Open sleep timer' };
+  }
+  return { route: 'Timer', accessibilityLabel: 'Add sleep' };
+};
+
 export const isFeedingTimerRun = (
   run: TimerRunApiRecord | null | undefined
 ): run is TimerRunApiRecord =>

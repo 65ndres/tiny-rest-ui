@@ -107,14 +107,14 @@ export const cardStyle: ViewStyle = {
   paddingHorizontal: padX(32),
 };
 /** "Night Glass": every box in the app is frosted deep-navy glass over the background,
- * using only colors sampled from bg.jpg. Gold is the moon and stars; lavender is the
- * front clouds. Boxes have no outline; the glass runs to the edge. */
+ * using colors sampled from bg.jpg. Gold is the moon and stars; secondary text is a soft
+ * white-gray. Boxes have no outline; the glass runs to the edge. */
 export const GLASS_FILL = 'rgba(10, 43, 77, 0.78)'; // deepest sky navy at 78%
 /** Rows nested inside a glass box: the lighter sky navy, so they read as a layer above it. */
 export const GLASS_INSET_FILL = 'rgba(24, 57, 89, 0.9)';
 export const GLASS_BLUR = 20;
 export const GLASS_TEXT = '#f4effa'; // front-cloud lavender, lightened
-export const GLASS_TEXT_MUTED = '#d3bfe4'; // front-cloud lavender
+export const GLASS_TEXT_MUTED = '#c8ccd4'; // soft white-gray: subtitles and hints
 export const GLASS_ACCENT = '#d0b383'; // moon gold: key numbers, selection, icon circles
 export const GLASS_ON_ACCENT = '#0a2b4d'; // deepest sky navy, on gold
 /** For StyleSheet code that can't render GlassBackground (no blur). */

@@ -7,6 +7,8 @@ struct TinyRestTimerAttributes: ActivityAttributes {
         var startTime: Date
         var isPaused: Bool
         var pausedElapsed: TimeInterval
+        // Shown above the clock ("napping", "sleeping", "nursing left", ...).
+        var label: String?
     }
 
     var timerType: String
@@ -29,13 +31,15 @@ struct WidgetLiveActivity: Widget {
                         .clipped()
                 }
 
-                VStack(spacing: 6) {
-                    TimerValue(state: context.state, fontSize: 42)
+                // Like the Home panel: what is running above, the clock in the middle.
+                VStack(spacing: 4) {
+                    TimerKindText(label: activityLabel(context))
 
-                    Text(timerLabel(context.attributes.timerType).lowercased())
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
+                    TimerClock(
+                        start: context.state.startTime,
+                        pausedElapsed: context.state.isPaused ? context.state.pausedElapsed : nil,
+                        digitSize: 48
+                    )
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 16)
@@ -58,17 +62,24 @@ struct WidgetLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 3) {
-                        TimerValue(state: context.state, fontSize: 32)
-                        Text(timerLabel(context.attributes.timerType))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        TimerKindText(label: activityLabel(context), size: 14)
+                        TimerClock(
+                            start: context.state.startTime,
+                            pausedElapsed: context.state.isPaused ? context.state.pausedElapsed : nil,
+                            digitSize: 32
+                        )
                     }
                 }
             } compactLeading: {
                 Image(systemName: "moon.stars.fill")
                     .foregroundStyle(Color(red: 0.55, green: 0.76, blue: 0.86))
             } compactTrailing: {
-                TimerValue(state: context.state, fontSize: 15)
+                TimerClock(
+                    start: context.state.startTime,
+                    pausedElapsed: context.state.isPaused ? context.state.pausedElapsed : nil,
+                    digitSize: 15
+                )
+                .frame(maxWidth: 64)
             } minimal: {
                 Image(systemName: "moon.stars.fill")
                     .foregroundStyle(Color(red: 0.55, green: 0.76, blue: 0.86))
@@ -80,56 +91,80 @@ struct WidgetLiveActivity: Widget {
     }
 }
 
-private struct TimerValue: View {
-    let state: TinyRestTimerAttributes.ContentState
-    let fontSize: CGFloat
+private func activityLabel(_ context: ActivityViewContext<TinyRestTimerAttributes>) -> String {
+    context.state.label ?? timerKindFallbackLabel(context.attributes.timerType)
+}
+
+/** For a timer started by an older app build that didn't send a label. */
+func timerKindFallbackLabel(_ type: String) -> String {
+    switch type {
+    case "nursing_left":
+        return "nursing left"
+    case "nursing_right":
+        return "nursing right"
+    case "bottle":
+        return "bottle feeding"
+    case "sleeping":
+        return "napping"
+    default:
+        return type.replacingOccurrences(of: "_", with: " ")
+    }
+}
+
+/** The small label above the clock, as on the Home panel. */
+struct TimerKindText: View {
+    let label: String
+    var size: CGFloat = 18
+
+    var body: some View {
+        Text(label.lowercased())
+            .font(.system(size: size, weight: .regular))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+    }
+}
+
+/**
+ * The running (or paused) clock in the app's font: the system font with even
+ * digits. (No HOURS / MIN / SEC row: iOS's live timer drops the hours under an
+ * hour, so labels can't stay under the right numbers.)
+ */
+struct TimerClock: View {
+    let start: Date?
+    /// Set when paused: the frozen elapsed time.
+    let pausedElapsed: TimeInterval?
+    let digitSize: CGFloat
 
     var body: some View {
         Group {
-            if state.isPaused {
-                Text(formatElapsedForDisplay(state.pausedElapsed))
+            if let pausedElapsed {
+                Text(formatClock(pausedElapsed))
+            } else if let start {
+                Text(timerInterval: start...Date.distantFuture, countsDown: false, showsHours: true)
             } else {
-                Text(
-                    timerInterval: state.startTime...Date.distantFuture,
-                    countsDown: false,
-                    showsHours: true
-                )
+                Text("0:00")
             }
         }
-        .font(.system(size: fontSize, weight: .regular, design: .monospaced))
+        .font(.system(size: digitSize, weight: .regular))
         .monospacedDigit()
+        .tracking(digitSize * 0.05)
         .foregroundStyle(.white)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, alignment: .center)
         .lineLimit(1)
-        .minimumScaleFactor(0.65)
+        .minimumScaleFactor(0.6)
     }
 }
 
-private func timerLabel(_ type: String) -> String {
-    switch type {
-    case "nursing_left":
-        return "Nursing left"
-    case "nursing_right":
-        return "Nursing right"
-    case "bottle":
-        return "Bottle feeding"
-    case "sleeping":
-        return "Sleep timer"
-    default:
-        return type.replacingOccurrences(of: "_", with: " ").capitalized
-    }
-}
-
-private func formatElapsedForDisplay(_ interval: TimeInterval) -> String {
+/// M:SS under an hour, H:MM:SS after: the same shape the running clock shows.
+func formatClock(_ interval: TimeInterval) -> String {
     let total = max(0, Int(interval.rounded(.down)))
     let hours = total / 3600
     let minutes = (total % 3600) / 60
     let seconds = total % 60
-    if hours == 0 {
-        return String(format: "%d:%02d", minutes, seconds)
-    }
-    return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+    return hours > 0
+        ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        : String(format: "%d:%02d", minutes, seconds)
 }
 
 #Preview("Running", as: .content, using: TinyRestTimerAttributes(timerType: "sleeping")) {
@@ -138,11 +173,13 @@ private func formatElapsedForDisplay(_ interval: TimeInterval) -> String {
     TinyRestTimerAttributes.ContentState(
         startTime: Date().addingTimeInterval(-3725),
         isPaused: false,
-        pausedElapsed: 0
+        pausedElapsed: 0,
+        label: "napping"
     )
     TinyRestTimerAttributes.ContentState(
         startTime: Date().addingTimeInterval(-3725),
         isPaused: true,
-        pausedElapsed: 3725
+        pausedElapsed: 3725,
+        label: "napping"
     )
 }

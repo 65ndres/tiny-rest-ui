@@ -26,6 +26,7 @@ import {
   formatFeedingTimerDisplay,
   formatSleepTimerDisplay,
   isFeedingTimerRun,
+  predictionPanelTarget,
 } from '@/app/utils/homeActiveTimer';
 import {
   fetchActiveTimerRun,
@@ -181,6 +182,7 @@ const Home: React.FC = () => {
       ? 'Timer'
       : null;
   const timerRunning = runningTimerRoute != null;
+  const panelTarget = predictionPanelTarget(runningTimerRoute);
   const slides: HomeNapPredictionSlide[] = useMemo(() => {
     if (!prediction) return [];
 
@@ -256,18 +258,11 @@ const Home: React.FC = () => {
             <GlassBackground borderRadius={glassCardStyle.borderRadius as number} />
             <Pressable
               className="w-full"
-              disabled={isLoading || runningTimerRoute == null}
-              onPress={() => {
-                if (runningTimerRoute) navigation.navigate(runningTimerRoute);
-              }}
-              accessibilityRole={runningTimerRoute ? 'button' : undefined}
-              accessibilityLabel={
-                runningTimerRoute === 'AddFeeding'
-                  ? 'Open feeding timer'
-                  : runningTimerRoute === 'Timer'
-                    ? 'Open sleep timer'
-                    : undefined
-              }
+              // With a timer running, opens it; otherwise opens Add sleep.
+              disabled={isLoading || slides.length === 0}
+              onPress={() => navigation.navigate(panelTarget.route)}
+              accessibilityRole="button"
+              accessibilityLabel={panelTarget.accessibilityLabel}
               onLayout={(event) => {
                 const nextWidth = Math.round(event.nativeEvent.layout.width);
                 if (nextWidth > 0 && nextWidth !== carouselWidth) {
@@ -315,21 +310,21 @@ const Home: React.FC = () => {
             />
 
             <HomeRoutineCard
+              title="Add diaper"
+              subtitle="Log a diaper change"
+              iconName="water-sharp"
+              communityIconName="emoticon-poop"
+              onPress={() => navigateOrPaywall('AddDiaper')}
+              accessibilityLabel="Add diaper"
+              dimmed={!isProUser}
+              style={{ flex: 1, minHeight: 0 }}
+            />
+            <HomeRoutineCard
               title="View timeline"
               subtitle="See today's schedule"
               iconName="calendar-sharp"
               onPress={() => navigateOrPaywall('NapTimeline')}
               accessibilityLabel="View timeline"
-              dimmed={!isProUser}
-              style={{ flex: 1, minHeight: 0 }}
-            />
-            <HomeRoutineCard
-              title="Add diaper"
-              subtitle="Pee or poo"
-              iconName="water-sharp"
-              communityIconName="emoticon-poop"
-              onPress={() => navigateOrPaywall('AddDiaper')}
-              accessibilityLabel="Add diaper"
               dimmed={!isProUser}
               style={{ flex: 1, minHeight: 0 }}
             />

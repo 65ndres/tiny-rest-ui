@@ -242,7 +242,8 @@ struct widget: Widget {
             widgetEntryView(entry: entry)
                 .containerBackground(for: .widget) {
                     ZStack {
-                        Image("bg-widget")
+                        // Taller cut than the Live Activity strip, so small and medium both crop well.
+                        Image("bg-widget-home")
                             .resizable()
                             .scaledToFill()
                     }

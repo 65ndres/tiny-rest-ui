@@ -11,7 +11,10 @@ import { Text } from '@/components/AppText';
 import 'react-native-reanimated';
 
 import {
+  GLASS_ACCENT,
   GLASS_BACKGROUND_COLOR,
+  GLASS_INSET_FILL,
+  GLASS_TEXT_MUTED,
   TIMER_SOLID_BUTTON_CONTENT_COLOR,
 } from '@/app/constants/screenLayout';
 import { APP_MAX_HEIGHT, APP_MAX_WIDTH, getAppWindow } from '@/constants/appViewport';
@@ -22,7 +25,7 @@ import ScreenComponent from '../sharedComponents/ScreenComponent';
 const screenWidth = getAppWindow().height * (APP_MAX_WIDTH / APP_MAX_HEIGHT);
 
 const SENT_ACCENT = TIMER_SOLID_BUTTON_CONTENT_COLOR;
-const SENT_ACCENT_DISABLED = 'rgba(99, 72, 139, 0.4)';
+const SENT_ACCENT_DISABLED = GLASS_TEXT_MUTED;
 
 type RootStackParamList = {
   Home: undefined;
@@ -325,7 +328,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
   } as ViewStyle,
   sentMessageBubble: {
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: GLASS_ACCENT,
     borderBottomRightRadius: 4,
   } as ViewStyle,
   receivedMessageBubble: {
@@ -372,14 +375,15 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   } as ViewStyle,
   sendIconButton: {
-    backgroundColor: 'white',
+    backgroundColor: GLASS_ACCENT,
     borderRadius: screenWidth * 0.053,
     padding: screenWidth * 0.027,
     justifyContent: 'center',
     alignItems: 'center',
   } as ViewStyle,
+  // Faded gold turns muddy over navy, so a disabled send button is plain navy.
   sendIconButtonDisabled: {
-    opacity: 0.5,
+    backgroundColor: GLASS_INSET_FILL,
   } as ViewStyle,
 });
 

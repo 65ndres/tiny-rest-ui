@@ -7,6 +7,7 @@ import axios from 'axios';
 import { Alert } from 'react-native';
 import type { TimelineEventProps } from 'react-native-calendars';
 import { API_URL } from '@/constants/Config';
+import type { DiaperMetadata } from '@/app/utils/diapers';
 
 export const TIMER_HISTORY_CACHE_KEY = 'timer_history';
 
@@ -14,7 +15,11 @@ export type TimerRunType =
   | 'sleeping'
   | 'nursing_left'
   | 'nursing_right'
-  | 'bottle';
+  | 'bottle'
+  | 'diaper';
+
+/** Metadata saved on an entry: bottle details or diaper details. */
+export type TimerSessionMetadata = BottleMetadata & DiaperMetadata;
 
 export type BottleMetadata = {
   feeding_type?: string;
@@ -30,7 +35,7 @@ export type TimerSession = {
   duration_ms: number;
   submitted_at?: string;
   run_type?: TimerRunType;
-  metadata?: BottleMetadata;
+  metadata?: TimerSessionMetadata;
 };
 
 export type TimerSubmitPayload = {
@@ -49,12 +54,12 @@ export type TimerRunApiRecord = {
   active?: boolean;
   paused?: boolean;
   run_type?: TimerRunType;
-  metadata?: BottleMetadata;
+  metadata?: TimerSessionMetadata;
 };
 
 export type CreateTimerRunOptions = {
   run_type?: TimerRunType;
-  metadata?: BottleMetadata;
+  metadata?: TimerSessionMetadata;
 };
 
 export type FetchTimerRunsOptions = {
@@ -137,8 +142,44 @@ export const fetchTimerRunsInRange = async (
   return sessions;
 };
 
-/** Inclusive calendar-day lookback for sleep/feeding history panels. */
-export const HISTORY_PANEL_LOOKBACK_DAYS = 10;
+/**
+ * The latest saved version of one entry, or null if it's gone. The API has no
+ * single-entry route, so ask for the minute around it and pick it out by id.
+ */
+export const fetchLatestTimerSession = async (
+  token: string,
+  session: Pick<TimerSession, 'id' | 'start_time' | 'end_time'>
+): Promise<TimerSession | null> => {
+  const from = new Date(Date.parse(session.start_time) - 60_000).toISOString();
+  const to = new Date(Date.parse(session.end_time || session.start_time) + 60_000).toISOString();
+  const sessions = await fetchTimerRunsInRange(token, from, to);
+  return sessions.find((candidate) => candidate.id === session.id) ?? null;
+};
+
+/** Inclusive calendar-day lookback for sleep/feeding history panels (the last week). */
+export const HISTORY_PANEL_LOOKBACK_DAYS = 7;
+/** Most entries a history panel shows. */
+export const HISTORY_PANEL_MAX_ENTRIES = 30;
+/** Entries per history slide. */
+export const HISTORY_PANEL_PAGE_SIZE = 5;
+
+/**
+ * Newest entries first, capped at HISTORY_PANEL_MAX_ENTRIES, split into
+ * slides of HISTORY_PANEL_PAGE_SIZE. Always at least one (possibly empty)
+ * page, so the panel can show its empty or loading state.
+ */
+export const paginateHistory = (
+  sessions: TimerSession[],
+  pageSize: number = HISTORY_PANEL_PAGE_SIZE,
+  maxEntries: number = HISTORY_PANEL_MAX_ENTRIES
+): TimerSession[][] => {
+  const shown = sortNewestFirst(sessions).slice(0, maxEntries);
+  const pages: TimerSession[][] = [];
+  for (let index = 0; index < shown.length; index += pageSize) {
+    pages.push(shown.slice(index, index + pageSize));
+  }
+  return pages.length > 0 ? pages : [[]];
+};
 
 /**
  * Local-calendar lookback as ISO-8601 instants for the API.
@@ -704,13 +745,15 @@ export const formatFeedingSessionDetails = (session: TimerSession): string => {
  */
 export const findOverlappingSession = (
   sessions: TimerSession[],
-  candidate: { id?: string; start: Date; end: Date }
+  candidate: { id?: string; start: Date; end: Date; run_type?: TimerRunType }
 ): TimerSession | null => {
+  // Diaper changes happen during naps and nights; they never overlap anything.
+  if (candidate.run_type === 'diaper') return null;
   const start = candidate.start.getTime();
   const end = candidate.end.getTime();
   return (
     sessions
-      .filter((session) => session.id !== candidate.id)
+      .filter((session) => session.id !== candidate.id && session.run_type !== 'diaper')
       .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
       .find((session) => {
         const otherStart = Date.parse(session.start_time);
@@ -773,6 +816,44 @@ export const submitTimerRun = async (
   );
 
   return response.data.timer_run;
+};
+
+/**
+ * Move the start of a timer that is still going (running or paused, not yet
+ * saved). Only start_time is sent, so the run keeps going on the server.
+ */
+export const updateRunningTimerStart = async (
+  token: string,
+  id: number,
+  startTime: string
+): Promise<TimerRunApiRecord> => {
+  const response = await axios.patch<{ timer_run: TimerRunApiRecord }>(
+    `${API_URL}/timer_runs/${id}`,
+    { start_time: startTime },
+    { headers: authHeaders(token) }
+  );
+
+  return response.data.timer_run;
+};
+
+/**
+ * Why a new start for a running timer can't be used, or null if it can: it
+ * must not be in the future, and from it until now must not overlap a saved
+ * entry (mirrors the API).
+ */
+export const runningStartEditError = (
+  nextStart: Date,
+  savedSessions: TimerSession[],
+  now: Date = new Date()
+): string | null => {
+  if (!isValidTimerStartTime(nextStart, now)) {
+    return START_TIME_FUTURE_MESSAGE;
+  }
+  const conflict = findOverlappingSession(savedSessions, {
+    start: nextStart,
+    end: now,
+  });
+  return conflict ? formatOverlapMessage(conflict) : null;
 };
 
 export const deleteTimerRun = async (

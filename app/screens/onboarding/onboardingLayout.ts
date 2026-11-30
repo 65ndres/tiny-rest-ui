@@ -6,6 +6,21 @@ const { width: appWidth, height: appHeight } = getAppWindow();
 export const onboardingHeight = appHeight;
 export const onboardingWidth = appWidth;
 
+/** The Tiny Rest logo and page dots drawn over the bottom of every onboarding slide. */
+export const ONBOARDING_FOOTER_BOTTOM = 10;
+export const ONBOARDING_FOOTER_LOGO_HEIGHT = 120;
+export const ONBOARDING_FOOTER_DOTS_HEIGHT = 4 + 6; // gap above the dots + dot size
+const ONBOARDING_FOOTER_GAP = 12;
+/**
+ * Space from the bottom of the screen that a slide's card must stay above, so
+ * it never runs into the logo or the dots.
+ */
+export const ONBOARDING_FOOTER_RESERVE =
+  ONBOARDING_FOOTER_BOTTOM +
+  ONBOARDING_FOOTER_LOGO_HEIGHT +
+  ONBOARDING_FOOTER_DOTS_HEIGHT +
+  ONBOARDING_FOOTER_GAP;
+
 /** Design values are authored against a 812pt baseline; height is clamped SE–17 Pro Max. */
 export const vh = (value: number) => (onboardingHeight / 812) * value;
 

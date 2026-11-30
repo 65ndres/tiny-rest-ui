@@ -22,6 +22,13 @@ import { useAuth } from '../context/AuthContext';
 import { ENTITLEMENT_IDENTIFIER, useRevenueCat } from '../context/RevenueCatContext';
 import { vh } from '@/constants/appViewport';
 import ScreenComponent from '../sharedComponents/ScreenComponent';
+import GlassBackground from '../sharedComponents/GlassBackground';
+import {
+  GLASS_ACCENT,
+  GLASS_FILL,
+  GLASS_INSET_FILL,
+  GLASS_ON_ACCENT,
+} from '@/app/constants/screenLayout';
 import TimerOutlineButton from '../sharedComponents/timer/TimerOutlineButton';
 
 type RootDrawerParamList = {
@@ -271,6 +278,7 @@ const SubscriptionScreen: React.FC = () => {
             {/* Basic Plan Card — hidden when user is on Pro (RevenueCat or server) */}
             {!isProTier && (
               <View style={styles.planCard}>
+              <GlassBackground borderRadius={vh(15)} />
                 <View style={styles.planHeader}>
                   <Text style={styles.planName}>{BASIC_PLAN_DISPLAY_NAME}</Text>
                   {isBasicServerTier ? (
@@ -322,6 +330,7 @@ const SubscriptionScreen: React.FC = () => {
 
             {/* TinyRest Pro Plan Card */}
             <View style={styles.planCard}>
+              <GlassBackground borderRadius={vh(15)} />
               <View style={styles.planHeader}>
                 <Text style={styles.planName}>{proPlanDisplayName}</Text>
                 {isProTier && (
@@ -468,11 +477,9 @@ const styles = StyleSheet.create({
     gap: vh(20),
   } as ViewStyle,
   planCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    // Fill comes from <GlassBackground /> ("Night Glass").
     borderRadius: vh(15),
     padding: vh(20),
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
   } as ViewStyle,
   planHeader: {
     flexDirection: 'row',
@@ -486,19 +493,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   } as TextStyle,
   activeBadge: {
-    backgroundColor: '#4CAF50',
+    backgroundColor: GLASS_ACCENT,
     paddingHorizontal: vh(12),
     paddingVertical: vh(4),
     borderRadius: vh(12),
   } as ViewStyle,
   activeBadgeText: {
-    color: 'white',
+    color: GLASS_ON_ACCENT,
     fontSize: vh(12),
     fontWeight: '600',
     textTransform: 'uppercase',
   } as TextStyle,
   inactiveBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    backgroundColor: GLASS_INSET_FILL,
     paddingHorizontal: vh(12),
     paddingVertical: vh(4),
     borderRadius: vh(12),
@@ -515,7 +522,7 @@ const styles = StyleSheet.create({
     marginBottom: vh(10),
   } as ViewStyle,
   planPrice: {
-    color: 'white',
+    color: GLASS_ACCENT,
     fontSize: vh(32),
     fontWeight: '700',
   } as TextStyle,
@@ -568,7 +575,7 @@ const styles = StyleSheet.create({
   infoContainer: {
     marginTop: vh(10),
     padding: vh(15),
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: GLASS_FILL,
     borderRadius: vh(10),
   } as ViewStyle,
   infoText: {

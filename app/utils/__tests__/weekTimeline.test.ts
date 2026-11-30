@@ -136,6 +136,17 @@ describe('buildWeekTimelineSegments', () => {
     ).toEqual([[6, 1170, 1170, 'bottle']]);
   });
 
+  it('leaves diaper changes off the timeline', () => {
+    const at = local(9, 10, 2);
+    const diaper: TimerSession = {
+      ...sleep('d', at, at),
+      duration_ms: 0,
+      run_type: 'diaper',
+      metadata: { kind: 'pee' },
+    };
+    expect(buildWeekTimelineSegments([diaper], days, DAY_START, DAY_END)).toEqual([]);
+  });
+
   it('ignores sessions without a known run type', () => {
     const unknown: TimerSession = {
       ...sleep('u', local(9, 9, 10), local(9, 9, 11)),

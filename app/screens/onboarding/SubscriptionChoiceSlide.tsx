@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { useNavigation } from '@react-navigation/native';
 import React from 'react';
-import { Alert, Linking, StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
 import { Text } from '@/components/AppText';
 import Carousel from 'react-native-reanimated-carousel';
 import { API_URL } from '../../../constants/Config';
@@ -14,6 +14,9 @@ import { fetchUserProfile } from '@/app/utils/userProfile';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../context/AuthContext';
 import { useRevenueCat } from '../../context/RevenueCatContext';
+import GlassBackground from '@/app/sharedComponents/GlassBackground';
+import StarBullet from '@/app/sharedComponents/StarBullet';
+import { GLASS_ACCENT } from '@/app/constants/screenLayout';
 import OnboardingSlideShell from './OnboardingSlideShell';
 import { vh } from './onboardingLayout';
 
@@ -21,14 +24,16 @@ type PlanId = 'basic' | 'pro';
 
 const PLAN_SLIDES: PlanId[] = ['pro', 'basic'];
 
+/** Shortest a plan card gets on a small screen before the slide scrolls instead. */
+export const PLAN_CARD_MIN_HEIGHT = vh(260);
+
+// Fill comes from <GlassBackground /> ("Night Glass"); no outline.
 const planCardStyle = {
-  backgroundColor: 'rgba(255, 255, 255, 0.1)',
   borderRadius: vh(15),
   paddingVertical: vh(24),
   paddingHorizontal: vh(24),
-  borderWidth: vh(2),
-  borderColor: 'rgba(255, 255, 255, 0.2)',
   flex: 1,
+  overflow: 'hidden',
 } as ViewStyle;
 
 type PlanCardProps = {
@@ -41,7 +46,8 @@ const PlanCard: React.FC<PlanCardProps> = ({ plan, monthlyPrice }) => {
   const perks = isBasic ? subscriptionPlanPerks.basic : subscriptionPlanPerks.pro;
 
   return (
-    <View style={[styles.planCard, planCardStyle, styles.planCardSelected]}>
+    <View style={[styles.planCard, planCardStyle]}>
+      <GlassBackground borderRadius={vh(15)} />
       <View style={styles.planHeader}>
         <Text style={styles.planName}>
           {isBasic ? BASIC_PLAN_DISPLAY_NAME : proPlanDisplayName}
@@ -57,20 +63,30 @@ const PlanCard: React.FC<PlanCardProps> = ({ plan, monthlyPrice }) => {
           </>
         )}
       </View>
-      <View style={styles.featuresContainer}>
+      {/* Scrolls inside the card if the list ever outgrows it; never cut off. */}
+      <ScrollView
+        testID={`plan-features-${plan}`}
+        style={styles.featuresContainer}
+        showsVerticalScrollIndicator={false}
+        alwaysBounceVertical={false}
+      >
         <Text style={styles.featuresTitle}>{perks.sectionTitle}</Text>
         {PLAN_COMPARISON_FEATURES.map((feature) => {
           const crossedOut = isBasic && !feature.includedInBasic;
           return (
-            <Text
+            // Faded as a whole when crossed out, star included.
+            <View
               key={feature.label}
-              style={[styles.featureItem, crossedOut ? styles.featureItemCrossedOut : null]}
+              style={[styles.featureRow, crossedOut ? styles.featureRowCrossedOut : null]}
             >
-              • {feature.label}
-            </Text>
+              <StarBullet size={vh(15)} />
+              <Text style={[styles.featureItem, crossedOut ? styles.featureItemCrossedOut : null]}>
+                {feature.label}
+              </Text>
+            </View>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 };
@@ -178,11 +194,22 @@ const SubscriptionChoiceSlide: React.FC = () => {
   }
 
   return (
-    <OnboardingSlideShell>
+    <OnboardingSlideShell fillHeight>
       <View style={styles.subscriptionSlideRoot}>
-        <View style={styles.contentCluster}>
+        {/*
+          Everything above the button. It fills the space on a normal screen;
+          on a short one the cards keep a minimum height and this part scrolls,
+          so the button below never gets pushed off.
+        */}
+        <ScrollView
+          testID="plan-choice-content"
+          style={styles.contentCluster}
+          contentContainerStyle={styles.contentClusterInner}
+          showsVerticalScrollIndicator={false}
+          alwaysBounceVertical={false}
+        >
         <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'center', alignItems: 'center' }}>
-          <Text style={{ color: '#FFFFFF', fontSize: vh(20), fontWeight: '700', textAlign: 'center', width: '100%', marginBottom: vh(40), flexShrink: 0 }}>Slide to select your plan</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: vh(20), fontWeight: '700', textAlign: 'center', width: '100%', marginBottom: vh(16), flexShrink: 0 }}>Slide to select your plan</Text>
         </View>
         <View style={styles.plansBlock}>
           <View
@@ -194,6 +221,9 @@ const SubscriptionChoiceSlide: React.FC = () => {
             }}
           >
             {carouselSize.width > 0 && carouselSize.height > 0 ? (
+              // Laid over its box rather than inside it, so the carousel's own
+              // height never stretches the box it was measured from.
+              <View style={StyleSheet.absoluteFill}>
               <Carousel
                 width={carouselSize.width}
                 height={carouselSize.height}
@@ -212,6 +242,7 @@ const SubscriptionChoiceSlide: React.FC = () => {
                   </View>
                 )}
               />
+              </View>
             ) : null}
           </View>
 
@@ -227,7 +258,7 @@ const SubscriptionChoiceSlide: React.FC = () => {
             ))}
           </View>
         </View>
-        </View>
+        </ScrollView>
 
         {!monthlyPackage ? (
           <View style={styles.offeringsMissingBlock}>
@@ -247,7 +278,8 @@ const SubscriptionChoiceSlide: React.FC = () => {
           </View>
         ) : null}
 
-        <View style={styles.ctaBlock}>
+        {/* Outside the scroll area: always on screen, whatever the screen size. */}
+        <View testID="plan-choice-cta" style={styles.ctaBlock}>
           <Text style={styles.legalFinePrint}>
             <Text
               onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
@@ -300,25 +332,34 @@ const styles = StyleSheet.create({
     fontSize: vh(16),
     fontWeight: '600',
   } as TextStyle,
+  // The shell keeps the whole slide above the logo and dots (fillHeight).
   subscriptionSlideRoot: {
     flex: 1,
     flexDirection: 'column',
     minHeight: 0,
     width: '100%',
-    paddingBottom: 96,
   } as ViewStyle,
   contentCluster: {
     flex: 1,
     minHeight: 0,
     width: '100%',
-    justifyContent: 'center',
   } as ViewStyle,
+  // At least as tall as the scroll area, so the cards can stretch to fill it.
+  contentClusterInner: {
+    flexGrow: 1,
+  } as ViewStyle,
+  // The cards take all the height between the title and the button.
   plansBlock: {
+    flex: 1,
+    minHeight: 0,
     width: '100%',
   } as ViewStyle,
+  // Fills the free space, but never shorter than enough for the plan name,
+  // price and a few features (the rest scroll inside the card).
   carouselViewport: {
+    flex: 1,
+    minHeight: PLAN_CARD_MIN_HEIGHT,
     width: '100%',
-    height: vh(340),
   } as ViewStyle,
   carouselItem: {
     flex: 1,
@@ -340,7 +381,7 @@ const styles = StyleSheet.create({
     borderRadius: vh(3),
   } as ViewStyle,
   dotActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: GLASS_ACCENT,
   } as ViewStyle,
   dotIdle: {
     backgroundColor: 'rgba(255, 255, 255, 0.4)',
@@ -390,9 +431,6 @@ const styles = StyleSheet.create({
   planCard: {
     alignSelf: 'stretch',
   } as ViewStyle,
-  planCardSelected: {
-    borderColor: '#FFFFFF',
-  } as ViewStyle,
   planHeader: {} as ViewStyle,
   planName: {
     color: '#FFFFFF',
@@ -404,7 +442,7 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   } as ViewStyle,
   planPrice: {
-    color: '#FFFFFF',
+    color: GLASS_ACCENT,
     fontSize: vh(22),
     fontWeight: '700',
   } as TextStyle,
@@ -416,6 +454,8 @@ const styles = StyleSheet.create({
     opacity: 1,
   } as TextStyle,
   featuresContainer: {
+    flex: 1,
+    minHeight: 0,
     marginTop: vh(8),
     paddingTop: vh(8),
     borderTopWidth: 1,
@@ -428,17 +468,27 @@ const styles = StyleSheet.create({
     marginBottom: vh(6),
     textAlign: 'left',
   } as TextStyle,
+  // A paper star, then the feature; tight enough that all nine Pro features
+  // fit the card on a standard phone.
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: vh(10),
+    marginVertical: vh(1),
+  } as ViewStyle,
+  featureRowCrossedOut: {
+    opacity: 0.45,
+  } as ViewStyle,
   featureItem: {
+    flexShrink: 1,
     color: '#FFFFFF',
     fontSize: vh(16),
-    marginVertical: vh(3),
     lineHeight: vh(22),
     opacity: 1,
     textAlign: 'left',
   } as TextStyle,
   featureItemCrossedOut: {
     textDecorationLine: 'line-through',
-    opacity: 0.45,
   } as TextStyle,
 });
 

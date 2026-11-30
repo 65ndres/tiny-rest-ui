@@ -15,7 +15,7 @@ import {
   DrawerContent,
 } from '@/components/ui/drawer';
 import { Text } from '@/components/ui/text';
-import { layout } from '@/app/constants/screenLayout';
+import { GLASS_ON_ACCENT, layout } from '@/app/constants/screenLayout';
 import { useAuth } from '@/app/context/AuthContext';
 import { useBabies } from '@/app/context/BabyContext';
 import { useRevenueCat } from '@/app/context/RevenueCatContext';
@@ -23,8 +23,10 @@ import TimerOutlineButton from '@/app/sharedComponents/timer/TimerOutlineButton'
 import { babyDisplayName } from '@/app/utils/babies';
 import { addBabyDestination } from '@/app/utils/babyProfileForm';
 
-const SHEET_BG = require('../../../assets/images/bg-date-picker.png');
-const SHEET_TEXT = '#ffffff';
+/** Same paper-cloud sheet as the date picker. */
+const SHEET_BG = require('../../../assets/images/bg-picker-clouds.png');
+/** Navy on the lavender paper (white is too faint there). */
+const SHEET_TEXT = GLASS_ON_ACCENT;
 
 type BabySwitcherSheetProps = {
   isOpen: boolean;
@@ -141,8 +143,8 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     paddingHorizontal: layout.space24,
-    // Extra top room so the title clears the background art's top edge.
-    paddingTop: layout.space32 * 4,
+    // Start below the cloud tops, on the flat lavender body.
+    paddingTop: layout.space32 * 8,
     paddingBottom: layout.space32,
   },
   headerRow: {
@@ -171,7 +173,7 @@ const styles = StyleSheet.create({
     gap: layout.space12,
     paddingVertical: layout.space12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.45)',
+    borderBottomColor: 'rgba(10,43,77,0.25)',
   },
   rowLabel: {
     flex: 1,

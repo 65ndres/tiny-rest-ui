@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/drawer';
 import { Heading } from '@/components/ui/heading';
 import {
+  GLASS_ON_ACCENT,
   HEADING_MARGIN,
   TIMER_SOLID_BUTTON_CONTENT_COLOR,
   layout,
@@ -27,7 +28,10 @@ import {
   isUsableTimerPickerDate,
   resolveTimerPickerValue,
 } from '@/app/utils/timerHistory';
-const DATE_PICKER_BG = require('../../assets/images/bg-date-picker.png');
+/** Paper clouds cut from bg.jpg; the sheet body is the front-cloud lavender. */
+const DATE_PICKER_BG = require('../../assets/images/bg-picker-clouds.png');
+/** Navy on the lavender paper (white is too faint there). */
+const SHEET_TEXT_COLOR = GLASS_ON_ACCENT;
 const SPARKLE_ICON = require('../../assets/images/sparkle.png');
 const DATE_PICKER_HEIGHT_PROGRESS =
   (getAppWindow().height - APP_MIN_HEIGHT) /
@@ -136,15 +140,19 @@ const TimerDateTimePickerDrawer: React.FC<TimerDateTimePickerDrawerProps> = ({
             >
               <Heading
                 size="lg"
-                className="text-white font-bold"
-                style={{ fontSize: layout.fontLg, marginVertical: HEADING_MARGIN }}
+                className="font-bold"
+                style={{
+                  fontSize: layout.fontLg,
+                  marginVertical: HEADING_MARGIN,
+                  color: SHEET_TEXT_COLOR,
+                }}
               >
                 {title}
               </Heading>
               <DrawerCloseButton className="p-1">
                 <Image
                   source={SPARKLE_ICON}
-                  style={styles.closeIcon}
+                  style={[styles.closeIcon, { tintColor: SHEET_TEXT_COLOR }]}
                   accessibilityLabel="Close"
                 />
               </DrawerCloseButton>
@@ -198,9 +206,10 @@ const styles = StyleSheet.create({
   centeredContent: {
     flex: 1,
     width: '100%',
-    justifyContent: 'center',
+    // Sit below the cloud tops, on the flat lavender body.
+    justifyContent: 'flex-end',
     paddingHorizontal: layout.space24,
-    paddingBottom: layout.space32,
+    paddingBottom: layout.space36 + layout.space16 + layout.space32,
   },
   pickerScale: {
     width: '100%',

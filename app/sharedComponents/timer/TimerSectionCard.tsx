@@ -2,9 +2,12 @@ import React from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
+import GlassBackground from '@/app/sharedComponents/GlassBackground';
 import {
+  GLASS_ACCENT,
   glassCardClassName,
   glassCardStyle,
+  glassSurfaceStyle,
   layout,
   timerSectionLabelClassName,
   timerSectionLabelStyle,
@@ -17,6 +20,8 @@ type TimerSectionCardProps = {
   showAccent?: boolean;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Extra style for the inner stack, e.g. flexGrow: 1 to fill a min height. */
+  contentStyle?: StyleProp<ViewStyle>;
 };
 
 const TimerGradientAccent: React.FC = () => (
@@ -28,9 +33,10 @@ const TimerGradientAccent: React.FC = () => (
       marginRight: layout.space12,
     }}
   >
-    <View className="h-[32%] bg-white/20 rounded-t-full" />
-    <View className="h-[32%] bg-white/35" />
-    <View className="h-[32%] bg-white/50 rounded-b-full" />
+    {/* Moon gold, brightening toward the bottom. */}
+    <View className="h-[32%] rounded-t-full" style={{ backgroundColor: GLASS_ACCENT, opacity: 0.35 }} />
+    <View className="h-[32%]" style={{ backgroundColor: GLASS_ACCENT, opacity: 0.6 }} />
+    <View className="h-[32%] rounded-b-full" style={{ backgroundColor: GLASS_ACCENT }} />
   </View>
 );
 
@@ -41,17 +47,20 @@ const TimerSectionCard: React.FC<TimerSectionCardProps> = ({
   showAccent = false,
   children,
   style,
+  contentStyle,
 }) => (
   <View
     className={`${glassCardClassName}${showAccent ? ' flex-row' : ''}`}
     style={[
       glassCardStyle,
+      glassSurfaceStyle,
       showAccent ? { alignItems: 'flex-start' } : null,
       style,
     ]}
   >
+    <GlassBackground borderRadius={glassCardStyle.borderRadius as number} />
     {showAccent ? <TimerGradientAccent /> : null}
-    <VStack className={showAccent ? 'flex-1' : 'w-full'} style={{ flexShrink: 0 }}>
+    <VStack className={showAccent ? 'flex-1' : 'w-full'} style={[{ flexShrink: 0 }, contentStyle]}>
       {title ? (
         <Text
           className={titleClassName ?? timerSectionLabelClassName}

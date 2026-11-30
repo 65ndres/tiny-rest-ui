@@ -3,6 +3,8 @@ import React from 'react';
 import { ActivityIndicator, Pressable, type ViewStyle } from 'react-native';
 import { Text } from '@/components/ui/text';
 import {
+  GLASS_INSET_FILL,
+  GLASS_TEXT_MUTED,
   TIMER_SOLID_BUTTON_CONTENT_COLOR,
   layout,
   timerButtonStyle,
@@ -50,15 +52,23 @@ const TimerOutlineButton: React.FC<TimerOutlineButtonProps> = ({
   variant = 'outline',
   size = 'md',
 }) => {
-  const baseClassName = variantClassName[variant];
-  const contentColor =
-    variant === 'solid' ? TIMER_SOLID_BUTTON_CONTENT_COLOR : 'white';
+  // Faded gold over navy turns muddy, so a disabled solid button becomes a
+  // plain navy button with muted text instead of dropping its opacity.
+  const disabledSolid = disabled && variant === 'solid';
+  const baseClassName = disabledSolid
+    ? 'w-full items-center justify-center flex-row'
+    : variantClassName[variant];
+  const contentColor = disabledSolid
+    ? GLASS_TEXT_MUTED
+    : variant === 'solid'
+      ? TIMER_SOLID_BUTTON_CONTENT_COLOR
+      : 'white';
   const { fontSize, iconSize } = sizeStyles[size];
 
   return (
   <Pressable
-    className={`${baseClassName}${className ? ` ${className}` : ''}${disabled ? ' opacity-40' : ''}`}
-    style={[timerButtonStyle, style]}
+    className={`${baseClassName}${className ? ` ${className}` : ''}${disabled && !disabledSolid ? ' opacity-40' : ''}`}
+    style={[timerButtonStyle, disabledSolid ? { backgroundColor: GLASS_INSET_FILL, opacity: 0.7 } : null, style]}
     onPress={onPress}
     disabled={disabled || isLoading}
     accessibilityRole="button"

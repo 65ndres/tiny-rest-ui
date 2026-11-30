@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { layout } from '@/app/constants/screenLayout';
+import { GLASS_ACCENT, layout } from '@/app/constants/screenLayout';
 
 export type FeedingTab = 'nursing' | 'bottle';
 
@@ -51,7 +51,7 @@ const FeedingSegmentTabs = <T extends string = FeedingTab>({
               adjustsFontSizeToFit
               style={{
                 fontSize: layout.fontXl,
-                color: isActive ? '#ffffff' : 'rgba(255,255,255,0.5)',
+                color: isActive ? GLASS_ACCENT : 'rgba(244,239,250,0.55)',
                 fontWeight: isActive ? '600' : '400',
               }}
             >

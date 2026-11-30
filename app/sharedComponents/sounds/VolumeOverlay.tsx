@@ -3,8 +3,9 @@ import Slider from '@react-native-community/slider';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
+  GLASS_ACCENT,
   GLASS_BACKGROUND_COLOR,
-  GLASS_BORDER_COLOR,
+  GLASS_TEXT,
   layout,
 } from '@/app/constants/screenLayout';
 
@@ -26,9 +27,9 @@ const VolumeOverlay: React.FC<VolumeOverlayProps> = ({
         maximumValue={1}
         value={volume}
         onValueChange={onVolumeChange}
-        minimumTrackTintColor="rgba(255, 255, 255, 0.9)"
-        maximumTrackTintColor="rgba(255, 255, 255, 0.35)"
-        thumbTintColor="#d0d0d0"
+        minimumTrackTintColor={GLASS_ACCENT}
+        maximumTrackTintColor="rgba(211, 191, 228, 0.35)"
+        thumbTintColor={GLASS_TEXT}
       />
       <Ionicons name="volume-high-outline" size={layout.iconXl} color="white" />
     </View>
@@ -48,8 +49,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: layout.space16,
     paddingVertical: layout.space14,
     backgroundColor: GLASS_BACKGROUND_COLOR,
-    borderTopWidth: 1,
-    borderTopColor: GLASS_BORDER_COLOR,
     gap: layout.space8,
   },
   slider: {

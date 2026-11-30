@@ -5,7 +5,6 @@ import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
 import {
   layout,
-  stackGapStyle,
   timerContentStackClassName,
   timerScrollContentClassName,
   timerScrollContentStyle,
@@ -31,11 +30,14 @@ import {
   START_TIME_FUTURE_MESSAGE,
   stopTimerSession,
   type TimerSession,
+  runningStartEditError,
 } from '@/app/utils/timerHistory';
 import ScreenScrollLayout from '@/app/sharedComponents/ScreenScrollLayout';
 import TimerDateTimePickerDrawer from '@/app/sharedComponents/TimerDateTimePickerDrawer';
 import TimerElapsedDisplay from '@/app/sharedComponents/TimerElapsedDisplay';
 import TimerHistoryPanel from '@/app/sharedComponents/TimerHistoryPanel';
+import { buildHistorySlides } from '@/app/sharedComponents/historySlides';
+import SlidePager from '@/app/sharedComponents/SlidePager';
 import TimerOutlineButton from '@/app/sharedComponents/timer/TimerOutlineButton';
 import TimerSectionCard from '@/app/sharedComponents/timer/TimerSectionCard';
 import TimerSettingRow from '@/app/sharedComponents/timer/TimerSettingRow';
@@ -115,7 +117,7 @@ const TimerScreenGuest: React.FC = () => {
   }, [clearTimerInterval]);
 
   const openPicker = (target: PickerTarget) => {
-    if (target === 'start' && isRunning) return;
+    // A running timer's start can be moved; its end is set by Stop.
     if (target === 'end' && isRunning) return;
     setPickerNow(new Date());
     setPickerOpenGeneration((generation) => generation + 1);
@@ -135,8 +137,17 @@ const TimerScreenGuest: React.FC = () => {
       if (!isUsableTimerPickerDate(normalized)) {
         return;
       }
+      if (isRunning) {
+        // Guest timers live on the phone only: check it and move the start.
+        const problem = runningStartEditError(normalized, history);
+        if (problem) {
+          Alert.alert('Error', problem);
+          return;
+        }
+      }
       setStartTime(normalized);
       startTimeRef.current = normalized;
+      if (isRunning) updateElapsed();
     } else if (activePicker === 'end') {
       const base = startTime ?? today;
       const normalized = normalizePickedTimerDate(selectedDate, base);
@@ -255,79 +266,93 @@ const TimerScreenGuest: React.FC = () => {
       contentContainerStyle={timerScrollContentStyle}
       stackClassName={timerContentStackClassName}
     >
-      <VStack className={timerContentStackClassName} style={stackGapStyle}>
-        <TimerSectionCard>
-          <View style={{ paddingBottom: layout.space16, paddingTop: layout.space8 }}>
-            <TimerElapsedDisplay elapsedMs={elapsedMs} />
-          </View>
+      <VStack className={timerContentStackClassName}>
+        {/* Timer first; swipe left for its history. */}
+        <SlidePager
+          pages={[
+            {
+              key: 'timer',
+              label: 'Timer',
+              content: (
+              <TimerSectionCard>
+                <View style={{ paddingBottom: layout.space16, paddingTop: layout.space8 }}>
+                  <TimerElapsedDisplay elapsedMs={elapsedMs} />
+                </View>
 
-          <Text
-            className={timerSectionLabelClassName}
-            style={[timerSectionLabelStyle, { marginTop: layout.space8 }]}
-          >
-            Time
-          </Text>
-          <TimerSettingRow
-            label="Started at:"
-            value={formatClockTime(startTime)}
-            placeholder="Select time"
-            onPress={() => openPicker('start')}
-            disabled={isRunning}
-            accessibilityLabel="Select start time"
-            isFirst
-            size="lg"
-          />
-          <TimerSettingRow
-            label="Ended at:"
-            value={formatClockTime(endTime)}
-            placeholder="Select time"
-            onPress={() => openPicker('end')}
-            disabled={isRunning}
-            accessibilityLabel="Select end time"
-            size="lg"
-          />
+                <Text
+                  className={timerSectionLabelClassName}
+                  style={[timerSectionLabelStyle, { marginTop: layout.space8 }]}
+                >
+                  Time
+                </Text>
+                <TimerSettingRow
+                  label="Started at:"
+                  value={formatClockTime(startTime)}
+                  placeholder="Select time"
+                  onPress={() => openPicker('start')}
+                  accessibilityLabel="Select start time"
+                  isFirst
+                  size="lg"
+                />
+                <TimerSettingRow
+                  label="Ended at:"
+                  value={formatClockTime(endTime)}
+                  placeholder="Select time"
+                  onPress={() => openPicker('end')}
+                  disabled={isRunning}
+                  accessibilityLabel="Select end time"
+                  size="lg"
+                />
 
-          <TimerOutlineButton
-            label={isRunning ? 'Stop' : playButtonLabel}
-            iconName={isRunning ? 'stop-circle-sharp' : 'play-sharp'}
-            onPress={handlePlayStopPress}
-            disabled={isSubmitting}
-            variant="solid"
-            size="xl"
-            style={{ marginTop: layout.space16 }}
-            accessibilityLabel={isRunning ? 'Stop' : playButtonLabel}
-          />
-          <TimerOutlineButton
-            label="Save"
-            iconName="save-sharp"
-            onPress={() => void handleSubmit()}
-            disabled={!isSubmitEnabled}
-            isLoading={isSubmitting}
-            style={{ marginTop: layout.space12 }}
-            size="xl"
-            variant="solid"
-          />
-          <Pressable
-            onPress={handleReset}
-            disabled={isSubmitting || !canReset}
-            accessibilityRole="button"
-            accessibilityLabel="Reset timer"
-          >
-            <Text
-              className={`${timerSessionResetLinkClassName}${isSubmitting || !canReset ? ' opacity-40' : ''}`}
-              style={timerSessionResetLinkStyle}
-            >
-              Reset
-            </Text>
-          </Pressable>
-        </TimerSectionCard>
-
-        <TimerHistoryPanel
-          sessions={history}
-          isLoading={historyLoading}
-          onSessionDeleted={(id) =>
-            setHistory((prev) => prev.filter((session) => session.id !== id))
-          }
+                <TimerOutlineButton
+                  label={isRunning ? 'Stop' : playButtonLabel}
+                  iconName={isRunning ? 'stop-circle-sharp' : 'play-sharp'}
+                  onPress={handlePlayStopPress}
+                  disabled={isSubmitting}
+                  variant="solid"
+                  size="xl"
+                  style={{ marginTop: layout.space16 }}
+                  accessibilityLabel={isRunning ? 'Stop' : playButtonLabel}
+                />
+                <TimerOutlineButton
+                  label="Save"
+                  iconName="save-sharp"
+                  onPress={() => void handleSubmit()}
+                  disabled={!isSubmitEnabled}
+                  isLoading={isSubmitting}
+                  style={{ marginTop: layout.space12 }}
+                  size="xl"
+                  variant="solid"
+                />
+                <Pressable
+                  onPress={handleReset}
+                  disabled={isSubmitting || !canReset}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reset timer"
+                >
+                  <Text
+                    className={`${timerSessionResetLinkClassName}${isSubmitting || !canReset ? ' opacity-40' : ''}`}
+                    style={timerSessionResetLinkStyle}
+                  >
+                    Reset
+                  </Text>
+                </Pressable>
+              </TimerSectionCard>
+              ),
+            },
+            // One History slide per 5 entries (last week, up to 30).
+            ...buildHistorySlides(history, (pageSessions) => (
+              <TimerHistoryPanel
+                // Same height as the timer card.
+                style={{ flexGrow: 1 }}
+                sessions={pageSessions}
+                isLoading={historyLoading}
+                onSessionDeleted={(id) =>
+                  setHistory((prev) => prev.filter((session) => session.id !== id))
+                }
+              />
+            )),
+          ]}
         />
       </VStack>
 

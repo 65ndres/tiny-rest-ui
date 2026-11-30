@@ -6,11 +6,10 @@ import Carousel, {
 import { Text } from '@/components/ui/text';
 import {
   appliedFontScale,
-  homeHintClassName,
+  GLASS_TEXT_MUTED,
   homeHintStyle,
   layout,
   lineHeightFor,
-  mutedTextClassName,
   mutedTextStyle,
 } from '@/app/constants/screenLayout';
 import TimerElapsedDisplay from '@/app/sharedComponents/TimerElapsedDisplay';
@@ -28,6 +27,9 @@ type HomeNapPredictionCarouselProps = {
   width: number;
   disabled?: boolean;
 };
+
+// White label, time, running clock and dots inside the prediction box.
+const PANEL_CONTENT_COLOR = '#ffffff';
 
 const LABEL_LINE_HEIGHT = lineHeightFor(layout.fontLg);
 const VALUE_LINE_HEIGHT = lineHeightFor(layout.font5xl);
@@ -117,12 +119,12 @@ const HomeNapPredictionCarousel: React.FC<HomeNapPredictionCarouselProps> = ({
               }}
             >
               <Text
-                className={mutedTextClassName}
                 style={[
                   mutedTextStyle,
                   {
                     fontSize: layout.fontLg,
                     lineHeight: LABEL_LINE_HEIGHT,
+                    color: PANEL_CONTENT_COLOR,
                   },
                 ]}
               >
@@ -133,10 +135,11 @@ const HomeNapPredictionCarousel: React.FC<HomeNapPredictionCarouselProps> = ({
                 <TimerElapsedDisplay
                   elapsedMs={item.display.elapsedMs}
                   digitTopPadding={layout.space8}
+                  color={PANEL_CONTENT_COLOR}
                 />
               ) : (
                 <Text
-                  className="text-white font-mono tracking-wider"
+                  className="font-mono tracking-wider"
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.7}
@@ -144,6 +147,7 @@ const HomeNapPredictionCarousel: React.FC<HomeNapPredictionCarouselProps> = ({
                     fontSize: layout.font5xl,
                     lineHeight: VALUE_LINE_HEIGHT,
                     marginTop: layout.space16,
+                    color: PANEL_CONTENT_COLOR,
                   }}
                 >
                   {item.display.value}
@@ -151,13 +155,13 @@ const HomeNapPredictionCarousel: React.FC<HomeNapPredictionCarouselProps> = ({
               )}
               {item.display.subtitle ? (
                 <Text
-                  className={homeHintClassName}
                   style={[
                     homeHintStyle,
                     {
                       fontSize: layout.fontSm,
                       lineHeight: SUBTITLE_LINE_HEIGHT,
                       marginTop: layout.space8,
+                      color: GLASS_TEXT_MUTED,
                     },
                   ]}
                 >
@@ -176,10 +180,13 @@ const HomeNapPredictionCarousel: React.FC<HomeNapPredictionCarouselProps> = ({
           {slides.map((slide, index) => (
             <View
               key={slide.count}
-              className={`rounded-full ${
-                index === activeIndex ? 'bg-white' : 'bg-white/40'
-              }`}
-              style={{ height: layout.space6, width: layout.space6 }}
+              className="rounded-full"
+              style={{
+                height: layout.space6,
+                width: layout.space6,
+                backgroundColor: PANEL_CONTENT_COLOR,
+                opacity: index === activeIndex ? 1 : 0.3,
+              }}
             />
           ))}
         </View>

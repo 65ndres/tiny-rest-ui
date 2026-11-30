@@ -1,8 +1,9 @@
 import { useFonts } from 'expo-font';
 import React from 'react';
-import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { VStack } from '@/components/ui/vstack';
 import { layout } from '@/app/constants/screenLayout';
+import FooterLogo from '@/app/sharedComponents/FooterLogo';
 
 type AppScreenFooterProps = {
   /** Extra downward offset for the logo (e.g. onboarding). */
@@ -25,10 +26,9 @@ const AppScreenFooter: React.FC<AppScreenFooterProps> = ({ logoOffset = 0 }) => 
         style={{ padding: layout.space12 }}
         space="xs"
       >
-        <Image
-          source={require('@/assets/images/footer-logo.png')}
-          style={[styles.logo, { marginTop: layout.space14 + logoOffset }]}
-          resizeMode="contain"
+        <FooterLogo
+          height={layout.footerLogo}
+          style={{ marginTop: layout.space14 + logoOffset }}
         />
       </VStack>
     </View>
@@ -40,9 +40,6 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
   } as ViewStyle,
-  logo: {
-    height: layout.footerLogo,
-  },
 });
 
 export default AppScreenFooter;

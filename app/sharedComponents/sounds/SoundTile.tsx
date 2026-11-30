@@ -1,10 +1,13 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import type { SoundTrack } from '@/app/constants/soundCatalog';
 import {
   CARD_BORDER_COLOR,
+  GLASS_ACCENT,
   GLASS_BACKGROUND_COLOR,
+  GLASS_ON_ACCENT,
   GLASS_BORDER_COLOR,
   layout,
 } from '@/app/constants/screenLayout';
@@ -17,9 +20,7 @@ type SoundTileProps = {
   onPress: () => void;
 };
 
-const PLAY_BUTTON = require('../../../assets/images/play-button.png');
-
-/** Image inset so artwork sits smaller and centered in the glass tile. */
+/** Play circle size relative to the tile, so it sits centered in the glass. */
 const IMAGE_SCALE = 0.42;
 
 const SoundTile: React.FC<SoundTileProps> = ({
@@ -51,11 +52,24 @@ const SoundTile: React.FC<SoundTileProps> = ({
           isActive ? styles.tileActive : styles.tileInactive,
         ]}
       >
-        <Image
-          source={PLAY_BUTTON}
-          style={{ width: imageSize, height: imageSize }}
-          resizeMode="contain"
-        />
+        {/* Gold circle with a navy play icon, like the icons on Home. */}
+        <View
+          style={{
+            width: imageSize,
+            height: imageSize,
+            borderRadius: imageSize / 2,
+            backgroundColor: GLASS_ACCENT,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons
+            name="play"
+            size={imageSize * 0.45}
+            color={GLASS_ON_ACCENT}
+            style={{ marginLeft: imageSize * 0.06 }}
+          />
+        </View>
       </View>
       <Text style={styles.title} numberOfLines={2}>
         {track.title}
@@ -78,12 +92,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tileInactive: {
-    borderWidth: 2,
-    borderColor: GLASS_BORDER_COLOR,
+    borderWidth: 3,
+    borderColor: GLASS_BORDER_COLOR, // invisible; keeps the size equal to the active tile
   },
   tileActive: {
     borderWidth: 3,
-    borderColor: CARD_BORDER_COLOR,
+    borderColor: CARD_BORDER_COLOR, // moon gold
   },
   tileDisabled: {
     opacity: 0.55,

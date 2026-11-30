@@ -5,6 +5,9 @@ import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
 import {
+  GLASS_ACCENT,
+  GLASS_FILL,
+  GLASS_INSET_FILL,
   layout,
   mutedTextClassName,
   mutedTextStyle,
@@ -100,12 +103,11 @@ const NapCountSlide: React.FC<NapCountSlideProps> = ({
               accessibilityRole="button"
               accessibilityState={{ expanded: isDropdownOpen }}
               accessibilityLabel={napSchedule?.label ?? 'Select how many naps per day'}
-              className={`w-full flex-row items-center justify-between border ${
-                isDropdownOpen || napSchedule
-                  ? 'border-white bg-white/20'
-                  : 'border-white/30 bg-white/10'
-              }`}
+              className="w-full flex-row items-center justify-between border"
               style={{
+                // Navy glass field; a gold outline once it's open or has a value.
+                backgroundColor: GLASS_FILL,
+                borderColor: isDropdownOpen || napSchedule ? GLASS_ACCENT : 'transparent',
                 borderRadius: layout.radius12,
                 paddingHorizontal: layout.space16,
                 paddingVertical: layout.space6,
@@ -126,8 +128,9 @@ const NapCountSlide: React.FC<NapCountSlideProps> = ({
 
             {isDropdownOpen ? (
               <View
-                className="w-full border border-white/30 bg-white/10"
+                className="w-full"
                 style={{
+                  backgroundColor: GLASS_FILL,
                   marginTop: layout.space4,
                   borderRadius: layout.radius12,
                   maxHeight: DROPDOWN_MAX_HEIGHT,
@@ -154,9 +157,7 @@ const NapCountSlide: React.FC<NapCountSlideProps> = ({
                           paddingVertical: layout.space6,
                           borderTopWidth: index === 0 ? 0 : 1,
                           borderTopColor: 'rgba(255, 255, 255, 0.15)',
-                          backgroundColor: selected
-                            ? 'rgba(255, 255, 255, 0.2)'
-                            : 'transparent',
+                          backgroundColor: selected ? GLASS_INSET_FILL : 'transparent',
                         }}
                       >
                         <Text
